@@ -1,5 +1,5 @@
-/* Challenge service worker: network-first for the page, cache-first for static files */
-var CACHE = 'challenge-v1';
+/* Challenge service worker v2: network-first for the page and the manifest, cache-first for icons */
+var CACHE = 'challenge-v2';
 var ASSETS = ['./Challenge.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./apple-touch-icon-180.png'];
 
 self.addEventListener('install', function (e) {
@@ -23,11 +23,14 @@ self.addEventListener('fetch', function (e) {
   if (r.method !== 'GET') return;
   var u;
   try { u = new URL(r.url); } catch (err) { return; }
-  if (u.origin !== self.location.origin) return;   /* the Apps Script login check goes straight to the network */
+  if (u.origin !== self.location.origin) return;
 
-  if (r.mode === 'navigate') {
+  var path = u.pathname;
+  var netFirst = (r.mode === 'navigate') || /manifest\.webmanifest$/.test(path) || /sw\.js$/.test(path);
+
+  if (netFirst) {
     e.respondWith(
-      fetch(r).then(function (res) {
+      fetch(r, { cache: 'no-store' }).then(function (res) {
         var cp = res.clone();
         caches.open(CACHE).then(function (c) { c.put(r, cp); });
         return res;
