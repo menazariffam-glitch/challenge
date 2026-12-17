@@ -28,6 +28,11 @@
   .msg.ok{color:#7FD1A6}
   .hint{color:#7F91A6;font:600 12px system-ui;text-align:center;margin-top:8px}
   #panel{display:none}
+  .pw{position:relative;display:block}
+  .pw input{padding-left:48px}
+  button.eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;min-width:36px;padding:0;border:0;background:transparent;color:#C9A227;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:10px}
+  button.eye:active{background:#16202C}
+  button.eye svg{width:21px;height:21px;display:block;pointer-events:none}
 </style>
 </head>
 <body>
@@ -37,7 +42,7 @@
   <div class="sub">حسابات التحدي</div>
 
   <div class="card" id="gateCard">
-    <label><span>باسورد الأدمن</span><input id="pw" type="password" autocomplete="current-password"></label>
+    <label><span>باسورد الأدمن</span><span class="pw"><input id="pw" type="password" autocomplete="current-password"><button type="button" class="eye" data-for="pw" aria-label="إظهار الباسورد"></button></span></label>
     <button id="go">دخول</button>
     <div class="msg" id="gateMsg"></div>
   </div>
@@ -52,14 +57,14 @@
     <div class="card">
       <div style="font:800 14px system-ui;margin-bottom:8px">إضافة حساب</div>
       <label><span>الاسم</span><input id="nName" type="text" autocomplete="off"></label>
-      <label><span>كلمة المرور</span><input id="nPass" type="text" autocomplete="off"></label>
+      <label><span>كلمة المرور</span><span class="pw"><input id="nPass" type="password" autocomplete="new-password"><button type="button" class="eye" data-for="nPass" aria-label="إظهار الباسورد"></button></span></label>
       <button id="add">إضافة</button>
     </div>
 
     <div class="card">
       <div style="font:800 14px system-ui;margin-bottom:8px">تغيير باسورد حساب</div>
       <label><span>الاسم</span><input id="cName" type="text" autocomplete="off"></label>
-      <label><span>كلمة المرور الجديدة</span><input id="cPass" type="text" autocomplete="off"></label>
+      <label><span>كلمة المرور الجديدة</span><span class="pw"><input id="cPass" type="password" autocomplete="new-password"><button type="button" class="eye" data-for="cPass" aria-label="إظهار الباسورد"></button></span></label>
       <button id="chg">تغيير</button>
     </div>
 
@@ -76,8 +81,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var key = "";
 
-  function msg(t, good) { var m = $("msg"); m.textContent = t || ""; m.className = "msg" + (good ? " ok" : ""); m.style.display = t ? "" : "none"; }
-  function gateMsg(t) { var m = $("gateMsg"); m.textContent = t || ""; m.style.display = t ? "" : "none"; }
+  function msg(t, good) { var m = $("msg"); m.textContent = t || ""; m.className = "msg" + (good ? " ok" : ""); m.style.display = t ? "block" : "none"; if (t) { try { m.scrollIntoView({ block: "center" }); } catch (e) {} } }
+  function gateMsg(t) { var m = $("gateMsg"); m.textContent = t || ""; m.style.display = t ? "block" : "none"; }
 
   function call(params) {
     return new Promise(function (res, rej) {
@@ -182,6 +187,25 @@
     }).catch(function (e) { $("go").disabled = false; $("go").textContent = "دخول"; gateMsg(arabic(String(e && e.message || e))); });
   });
   $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("go").click(); } });
+
+  /* the eye: show / hide what is typed in every password box */
+  var EYE_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>';
+  [].forEach.call(document.querySelectorAll("button.eye"), function (b) {
+    var inp = document.getElementById(b.getAttribute("data-for"));
+    if (!inp) return;
+    b.innerHTML = EYE_ON;
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var shown = inp.type === "text";
+      inp.type = shown ? "password" : "text";
+      b.innerHTML = shown ? EYE_ON : EYE_OFF;
+      b.setAttribute("aria-label", shown ? "إظهار الباسورد" : "إخفاء الباسورد");
+      try { inp.focus(); } catch (err) {}
+    });
+  });
+
 
   $("add").addEventListener("click", function () {
     var nm = String($("nName").value || "").trim(), ps = String($("nPass").value || "");
