@@ -24,6 +24,8 @@
   .nm{flex:1;min-width:0}
   .nm b{display:block;font:800 15.5px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .nm i{display:block;font:600 11.5px system-ui;color:#7F91A6;font-style:normal;margin-top:2px}
+  .nm i .on{display:block;color:#7FD1A6;font-weight:800;margin-bottom:2px}
+  .nm i .on:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#7FD1A6;margin-inline-end:5px;vertical-align:middle}
   .msg{display:none;margin-top:10px;text-align:center;font:700 13.5px system-ui;color:#FF8A80}
   .msg.ok{color:#7FD1A6}
   .hint{color:#7F91A6;font:600 12px system-ui;text-align:center;margin-top:8px}
@@ -134,10 +136,20 @@
       row.className = "row";
       var nm = document.createElement("div");
       nm.className = "nm";
-      nm.innerHTML = "<b></b><i></i>";
-      nm.querySelector("b").textContent = a.name;
+      var bEl = document.createElement("b");
+      bEl.textContent = a.name;
+      var iEl = document.createElement("i");
+      var onNow = a.on && (Date.now() - Number(a.on)) < 150000;
+      if (onNow) {
+        var dot = document.createElement("span");
+        dot.className = "on";
+        dot.textContent = "متصل دلوقتي";
+        iEl.appendChild(dot);
+      }
       var ll = a.ll ? ("آخر دخول " + cairo(a.ll)) : "ما دخلش لسه";
-      nm.querySelector("i").textContent = (a.at ? ("اتضاف " + a.at + " · ") : "") + ll;
+      iEl.appendChild(document.createTextNode((a.at ? ("اتضاف " + a.at + " · ") : "") + ll));
+      nm.appendChild(bEl);
+      nm.appendChild(iEl);
       var del = document.createElement("button");
       del.className = "mini ghost";
       del.textContent = "مسح";
@@ -197,6 +209,11 @@
     }).catch(function (e) { $("go").disabled = false; $("go").textContent = "دخول"; gateMsg(arabic(String(e && e.message || e))); });
   });
   $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("go").click(); } });
+
+  setInterval(function () {
+    if (!key || document.hidden) return;
+    call({ action: "chlist", key: key }).then(function (o) { if (o && o.ok) paint(o.accounts); }).catch(function () {});
+  }, 60000);
 
   /* the eye: show / hide what is typed in every password box */
   var EYE_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
