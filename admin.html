@@ -112,6 +112,15 @@
     return s || "حصلت مشكلة، جرّب تاني.";
   }
 
+  function cairo(v) {
+    if (!v) return "";
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    try {
+      return d.toLocaleString("en-GB", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+    } catch (e) { return String(v); }
+  }
+
   function paint(accounts) {
     var box = $("list");
     box.innerHTML = "";
@@ -127,7 +136,8 @@
       nm.className = "nm";
       nm.innerHTML = "<b></b><i></i>";
       nm.querySelector("b").textContent = a.name;
-      nm.querySelector("i").textContent = a.at ? ("اتضاف " + a.at) : "";
+      var ll = a.ll ? ("آخر دخول " + cairo(a.ll)) : "ما دخلش لسه";
+      nm.querySelector("i").textContent = (a.at ? ("اتضاف " + a.at + " · ") : "") + ll;
       var del = document.createElement("button");
       del.className = "mini ghost";
       del.textContent = "مسح";
