@@ -6,7 +6,7 @@
   "scope": "./",
   "id": "./Challenge.html",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#05070A",
   "theme_color": "#05070A",
   "lang": "en",
