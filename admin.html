@@ -2,9 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="./manifest.webmanifest">
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./admin-sw.js")); }</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05070A">
-<title>Challenge accounts</title><link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" sizes="120x120" href="icon-120.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><link rel="manifest" href="manifest.webmanifest">
+<title>Challenge accounts</title><link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" sizes="120x120" href="icon-120.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{min-height:100vh;background:#05070A;color:#EEF2F6;font:600 15px system-ui,-apple-system,"Segoe UI",Roboto,Arial;display:flex;justify-content:center;padding:18px 14px 30px}
@@ -24,8 +26,6 @@
   .nm{flex:1;min-width:0}
   .nm b{display:block;font:800 15.5px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .nm i{display:block;font:600 11.5px system-ui;color:#7F91A6;font-style:normal;margin-top:2px}
-  .nm i .on{display:block;color:#7FD1A6;font-weight:800;margin-bottom:2px}
-  .nm i .on:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#7FD1A6;margin-inline-end:5px;vertical-align:middle}
   .msg{display:none;margin-top:10px;text-align:center;font:700 13.5px system-ui;color:#FF8A80}
   .msg.ok{color:#7FD1A6}
   .hint{color:#7F91A6;font:600 12px system-ui;text-align:center;margin-top:8px}
@@ -114,15 +114,6 @@
     return s || "حصلت مشكلة، جرّب تاني.";
   }
 
-  function cairo(v) {
-    if (!v) return "";
-    var d = new Date(v);
-    if (isNaN(d.getTime())) return String(v);
-    try {
-      return d.toLocaleString("en-GB", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
-    } catch (e) { return String(v); }
-  }
-
   function paint(accounts) {
     var box = $("list");
     box.innerHTML = "";
@@ -136,20 +127,9 @@
       row.className = "row";
       var nm = document.createElement("div");
       nm.className = "nm";
-      var bEl = document.createElement("b");
-      bEl.textContent = a.name;
-      var iEl = document.createElement("i");
-      var onNow = a.on && (Date.now() - Number(a.on)) < 150000;
-      if (onNow) {
-        var dot = document.createElement("span");
-        dot.className = "on";
-        dot.textContent = "متصل دلوقتي";
-        iEl.appendChild(dot);
-      }
-      var ll = a.ll ? ("آخر دخول " + cairo(a.ll)) : "ما دخلش لسه";
-      iEl.appendChild(document.createTextNode((a.at ? ("اتضاف " + a.at + " · ") : "") + ll));
-      nm.appendChild(bEl);
-      nm.appendChild(iEl);
+      nm.innerHTML = "<b></b><i></i>";
+      nm.querySelector("b").textContent = a.name;
+      nm.querySelector("i").textContent = a.at ? ("اتضاف " + a.at) : "";
       var del = document.createElement("button");
       del.className = "mini ghost";
       del.textContent = "مسح";
@@ -209,11 +189,6 @@
     }).catch(function (e) { $("go").disabled = false; $("go").textContent = "دخول"; gateMsg(arabic(String(e && e.message || e))); });
   });
   $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("go").click(); } });
-
-  setInterval(function () {
-    if (!key || document.hidden) return;
-    call({ action: "chlist", key: key }).then(function (o) { if (o && o.ok) paint(o.accounts); }).catch(function () {});
-  }, 60000);
 
   /* the eye: show / hide what is typed in every password box */
   var EYE_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
