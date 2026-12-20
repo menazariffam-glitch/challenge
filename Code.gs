@@ -394,8 +394,13 @@ function route_(p) {
   if (action === 'chadd') return chAdd_(p, p.key);
   if (action === 'chdel') return chDel_(p, p.key);
   if (action === 'chsetpass') return chSetPass_(p, p.key);
+  if (action === 'chsub') return chSub_(p, p.key);
   if (action === 'chlogin') return chLogin_(p);
   if (action === 'chwhoami') return chWho_(p);
+  if (action === 'chlogout') return chLogout_(p);
+  if (action === 'chfree') return chFree_(p, p.key);
+  if (action === 'chping') return chWho_(p);
+  if (action === 'chtrainer') return chTrainer_(p);
 
   var who = who_(p.token);
   if (!who) return { ok: false, error: 'signed out' };
@@ -2643,7 +2648,14 @@ function leaveAsk_(p, who) {
   /* the name must be a row in a month sheet: an accepted day is written there, and a
      request that could never be written would still take the balance */
   if (!realPerson_(person) && !realPersonWalk_(person)) {
-    return { ok: false, error: 'your name is not in the month sheet yet, ask the admin to add it' };
+    return { ok: false, error: 'اسمك مش متسجل في شيت الشهر لسه — كلّم الأدمن يضيفك' };
+  }
+  /* every month the request touches must have its own row for this person: an
+     approved day is written into that month tab, and a request that could never be
+     written would still take the balance and leave the day hanging */
+  var noMonth = leaveMissingMonth_(person, days);
+  if (noMonth) {
+    return { ok: false, error: 'اسمك مش متسجل في شيت شهر ' + noMonth + ' — كلّم الأدمن يضيفك قبل ما تطلب' };
   }
   var now = new Date();
   var row = {
@@ -2662,6 +2674,26 @@ function leaveAsk_(p, who) {
   };
   if (!saveLeave_([row].concat(rows))) return { ok: false, error: 'the leave store is full, try again' };
   return { ok: true, id: row.id, at: row.at, request: leaveView_(readLeave_()[0]) };
+}
+
+
+/* the first month tab this request touches that has no single row for the person.
+   An empty string means every month that already exists can take the days. */
+function leaveMissingMonth_(person, days) {
+  var seen = {}, i;
+  for (i = 0; i < days.length; i++) {
+    var d = String(days[i] || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    var label = MONTH_SHORT[parseInt(d.slice(5, 7), 10) - 1] + ' ' + d.slice(0, 4);
+    if (seen[label]) continue;
+    seen[label] = 1;
+    var sh = null;
+    try { sh = ss_().getSheetByName(label); } catch (e0) { sh = null; }
+    if (!sh) continue;
+    var grid = sh.getDataRange().getValues();
+    if (nameRows_(grid, person, '').length !== 1) return label;
+  }
+  return '';
 }
 
 /* what each requested day already holds in its month tab */
@@ -3069,20 +3101,65 @@ function chListAll_() {
     var low = String(o.name).toLowerCase();
     if (seen[low]) continue;
     seen[low] = 1;
-    out.push({ name: o.name, at: o.at || '', ll: o.ll || '' });
+    var sub = chSubOf_(o);
+    out.push({ name: o.name, at: o.at || '', open: o.dev ? true : false, openAt: o.devAt || '', start: sub.start, plan: sub.plan, end: sub.end, left: sub.left });
   }
   out.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'en', { numeric: true }); });
   return out;
 }
+/* ------------------------------------------------------------ subscriptions
+   An account has a start day and a plan: one month, or one year. The end day is
+   worked out from those two, so the admin never types two dates. An account with
+   no start day has no end day and stays open, the way every account was before
+   this was added. */
+function chPlanOk_(plan) { return String(plan || '') === 'y' ? 'y' : 'm'; }
+function chDateOk_(s) {
+  var t = String(s || '').trim();
+  if (!t) return '';
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m) return '';
+  var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  var dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  return t;
+}
+/* the same day n months on; a 31st becomes the last day of a shorter month */
+function chAddMonths_(ymd, n) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  if (!m) return '';
+  var y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+  var last = new Date(Date.UTC(y, mo + n + 1, 0)).getUTCDate();
+  var dt = new Date(Date.UTC(y, mo + n, Math.min(d, last)));
+  return Utilities.formatDate(dt, 'UTC', 'yyyy-MM-dd');
+}
+function chToday_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+function chDays_(from, to) {
+  var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(from || ''));
+  var b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(to || ''));
+  if (!a || !b) return 0;
+  return Math.round((Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3])) - Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]))) / 86400000);
+}
+/* start, plan, end and the days left, as the admin list shows them */
+function chSubOf_(o) {
+  var start = chDateOk_(o && o.start);
+  var plan = start ? chPlanOk_(o && o.plan) : '';
+  var end = start ? chAddMonths_(start, plan === 'y' ? 12 : 1) : '';
+  var left = end ? chDays_(chToday_(), end) : null;
+  return { start: start, plan: plan, end: end, left: left };
+}
+
 function chAdd_(p, key) {
   if (!chKeyOk_(key)) return { ok: false, error: 'the admin session ended, sign in again' };
   var name = chNameOk_(p.name), pass = secret_(p.pass);
   if (!name) return { ok: false, error: 'type a name' };
-  if (pass.length < 6) return { ok: false, error: 'the password is shorter than 6' };
+  if (pass.length < 4) return { ok: false, error: 'the password is shorter than 4' };
   if (chRead_(name)) return { ok: false, error: 'there is already an account called ' + name };
   var salt = Utilities.getUuid();
+  var start = chDateOk_(p.start) || chToday_();
+  var plan = chPlanOk_(p.plan);
   chProps_().setProperty(chKeyOf_(name), JSON.stringify({
     name: name, salt: salt, fp: fp_(salt, pass),
+    start: start, plan: plan,
     at: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm')
   }));
   return { ok: true, name: name, accounts: chListAll_() };
@@ -3091,7 +3168,20 @@ function chDel_(p, key) {
   if (!chKeyOk_(key)) return { ok: false, error: 'the admin session ended, sign in again' };
   var name = chNameOk_(p.name);
   if (!name) return { ok: false, error: 'type a name' };
-  if (!chRead_(name)) return { ok: false, error: 'there is no account called ' + name };
+  var gone = chRead_(name);
+  if (!gone) return { ok: false, error: 'there is no account called ' + name };
+  /* every sign-in of that name goes, not just the last device: a phone that signed
+     in earlier keeps its own token and would otherwise stay in after the delete */
+  var props2 = chProps_(), keys2 = props2.getKeys(), i2, raw2, o2;
+  for (i2 = 0; i2 < keys2.length; i2++) {
+    if (keys2[i2].indexOf('chtok_') !== 0) continue;
+    raw2 = String(props2.getProperty(keys2[i2]) || '');
+    o2 = null;
+    try { o2 = JSON.parse(raw2); } catch (e0) { o2 = null; }
+    if (o2 && o2.name && String(o2.name).toLowerCase() === String(name).toLowerCase()) {
+      try { props2.deleteProperty(keys2[i2]); } catch (e2) {}
+    }
+  }
   chProps_().deleteProperty(chKeyOf_(name));
   return { ok: true, name: name, accounts: chListAll_() };
 }
@@ -3100,10 +3190,30 @@ function chSetPass_(p, key) {
   var name = chNameOk_(p.name), pass = secret_(p.pass);
   var held = chRead_(name);
   if (!held) return { ok: false, error: 'there is no account called ' + name };
-  if (pass.length < 6) return { ok: false, error: 'the password is shorter than 6' };
+  if (pass.length < 4) return { ok: false, error: 'the password is shorter than 4' };
   var salt = Utilities.getUuid();
   held.salt = salt; held.fp = fp_(salt, pass);
   held.at = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  chProps_().setProperty(chKeyOf_(name), JSON.stringify(held));
+  return { ok: true, name: name, accounts: chListAll_() };
+}
+/* the admin sets an account's subscription: a start day and a month or a year.
+   An empty start clears the end day, so the account stays open with no expiry. */
+function chSub_(p, key) {
+  if (!chKeyOk_(key)) return { ok: false, error: 'the admin session ended, sign in again' };
+  var name = chNameOk_(p.name);
+  var held = chRead_(name);
+  if (!held) return { ok: false, error: 'there is no account called ' + name };
+  var raw = String(p.start || '').trim();
+  if (raw) {
+    var start = chDateOk_(raw);
+    if (!start) return { ok: false, error: 'the start date is not a date' };
+    held.start = start;
+    held.plan = chPlanOk_(p.plan);
+  } else {
+    held.start = '';
+    held.plan = '';
+  }
   chProps_().setProperty(chKeyOf_(name), JSON.stringify(held));
   return { ok: true, name: name, accounts: chListAll_() };
 }
@@ -3112,11 +3222,71 @@ function chLogin_(p) {
   if (!name || !pass) return { ok: false, error: 'type your name and password' };
   var held = chRead_(name);
   if (!held || fp_(held.salt, pass) !== held.fp) return { ok: false, error: 'wrong name or password' };
-  /* remember when this account last signed in. Additive only: the login reply is unchanged */
-  try { held.ll = new Date().toISOString(); chProps_().setProperty(chKeyOf_(name), JSON.stringify(held)); } catch (eLL) {}
+  var sub = chSubOf_(held);
+  if (sub.end && chDays_(sub.end, chToday_()) > 0) return { ok: false, error: 'account expired', end: sub.end };
+  /* one device at a time: the account stays on the device that signed in first.
+     Only a sign-out from that device, or the admin page, lets another one in. */
+  var dev = String(p.dev || '').slice(0, 64);
+  if (dev && held.dev && held.dev !== dev) return { ok: false, error: 'account is open on another device' };
+  try { chSweepTokens_(); } catch (eSw) {}
   var t = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-  chProps_().setProperty('chtok_' + t, JSON.stringify({ name: held.name, until: new Date().getTime() + CH_SESS_MS }));
+  chProps_().setProperty('chtok_' + t, JSON.stringify({ name: held.name, dev: dev, until: new Date().getTime() + CH_SESS_MS }));
+  if (dev) {
+    held.dev = dev;
+    held.dtok = t;
+    held.devAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    try { chProps_().setProperty(chKeyOf_(name), JSON.stringify(held)); } catch (eD) {}
+  }
   return { ok: true, token: t, name: held.name };
+}
+/* expired sign-ins are dropped on the way in, so the property store never fills up */
+function chSweepTokens_() {
+  var props = chProps_(), keys = props.getKeys(), now = new Date().getTime(), i, raw, o;
+  for (i = 0; i < keys.length; i++) {
+    if (keys[i].indexOf('chtok_') !== 0) continue;
+    raw = String(props.getProperty(keys[i]) || '');
+    o = null;
+    try { o = JSON.parse(raw); } catch (e) { o = null; }
+    if (!o || Number(o.until || 0) < now) { try { props.deleteProperty(keys[i]); } catch (e2) {} }
+  }
+}
+/* signing out of the app frees the account for another device */
+function chLogout_(p) {
+  var t = String(p.token || '');
+  if (!t) return { ok: true };
+  var raw = chProps_().getProperty('chtok_' + t), o = null;
+  try { o = JSON.parse(raw || 'null'); } catch (e) { o = null; }
+  try { chProps_().deleteProperty('chtok_' + t); } catch (e1) {}
+  var nm = o && o.name ? o.name : '';
+  if (nm) {
+    var held = chRead_(nm);
+    if (held && held.dtok === t) {
+      held.dev = ''; held.dtok = ''; held.devAt = '';
+      try { chProps_().setProperty(chKeyOf_(nm), JSON.stringify(held)); } catch (e2) {}
+    }
+  }
+  return { ok: true };
+}
+/* the admin's safety valve: let go of a device that is lost or gone */
+function chFree_(p, key) {
+  if (!chKeyOk_(key)) return { ok: false, error: 'the admin session ended, sign in again' };
+  var name = chNameOk_(p.name);
+  var held = chRead_(name);
+  if (!held) return { ok: false, error: 'there is no account called ' + name };
+  if (held.dtok) { try { chProps_().deleteProperty('chtok_' + held.dtok); } catch (e1) {} }
+  held.dev = ''; held.dtok = ''; held.devAt = '';
+  chProps_().setProperty(chKeyOf_(name), JSON.stringify(held));
+  return { ok: true, name: name, accounts: chListAll_() };
+}
+/* the rooms' door: a signed-in Challenge account gets a Firebase room key, minted
+   here so the page itself never holds the Firebase credentials */
+function chTrainer_(p) {
+  var who = chWho_(p);
+  if (!who || !who.ok) return who;
+  var key = '';
+  try { key = fbCustom_('challenge', 'staff', who.name); } catch (e) { key = ''; }
+  if (!key) return { ok: false, error: 'rooms are not set up yet' };
+  return { ok: true, name: who.name, key: key, fb: key };
 }
 function chWho_(p) {
   var t = String(p.token || '');
@@ -3129,6 +3299,19 @@ function chWho_(p) {
     try { chProps_().deleteProperty('chtok_' + t); } catch (e2) {}
     return { ok: false, error: 'signed out' };
   }
+  var wdev = String(p.dev || '').slice(0, 64);
+  var wheld = chRead_(o.name);
+  if (!wheld) {
+    /* the account is gone: its sign-in goes with it, on whatever device it sits */
+    try { chProps_().deleteProperty('chtok_' + t); } catch (e4) {}
+    return { ok: false, error: 'signed out' };
+  }
+  var wsub = chSubOf_(wheld);
+  if (wsub.end && chDays_(wsub.end, chToday_()) > 0) {
+    try { chProps_().deleteProperty('chtok_' + t); } catch (e3) {}
+    return { ok: false, error: 'account expired', end: wsub.end };
+  }
+  if (wdev && wheld.dev && wheld.dev !== wdev) return { ok: false, error: 'account is open on another device' };
   return { ok: true, name: o.name };
 }
 
