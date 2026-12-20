@@ -1186,7 +1186,8 @@ html.pdrill,html.pdrill body{height:100%;overflow:hidden;background:#05070A}html
     var base=ep(), cb="chp"+Math.random().toString(36).slice(2), done=false;
     var el=document.createElement("script");
     function done_(){done=true;try{delete window[cb]}catch(e){window[cb]=undefined}if(el.parentNode)el.parentNode.removeChild(el)}
-    window[cb]=done_; el.onerror=done_;
+    window[cb]=function(o){ done_(); try{ if(o && o.ok===false){ try{localStorage.removeItem(KEY)}catch(e){} location.reload(); } }catch(e){} };
+    el.onerror=done_;
     el.src=base+(base.indexOf("?")>=0?"&":"?")+"action=chping&token="+encodeURIComponent(s.token)+"&callback="+cb;
     (document.head||document.documentElement).appendChild(el);
     setTimeout(function(){if(!done)done_()},15000);
