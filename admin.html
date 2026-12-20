@@ -129,7 +129,7 @@
       nm.className = "nm";
       nm.innerHTML = "<b></b><i></i>";
       nm.querySelector("b").textContent = a.name;
-      nm.querySelector("i").textContent = a.at ? ("اتضاف " + a.at) : "";
+      nm.querySelector("i").textContent = (a.open ? ("مفتوح على جهاز" + (a.openAt ? (" · " + a.openAt) : "") + (a.at ? (" · اتضاف " + a.at) : "")) : (a.at ? ("اتضاف " + a.at) : ""));
       var del = document.createElement("button");
       del.className = "mini ghost";
       del.textContent = "مسح";
@@ -142,6 +142,21 @@
           else msg(arabic(o && o.error));
         }).catch(function (e) { del.disabled = false; msg(arabic(String(e && e.message || e))); });
       });
+      /* the safety valve: a lost phone is let go from here */
+      var fre = document.createElement("button");
+      fre.className = "mini ghost";
+      fre.textContent = "تحرير الجهاز";
+      fre.title = "تحرير الجهاز";
+      fre.style.cssText = "font-size:11.5px;padding:0 8px";
+      fre.disabled = !a.open;
+      fre.addEventListener("click", function () {
+        if (!confirm("أحرر جهاز حساب " + a.name + "؟ الحساب هيتقفل على الجهاز القديم ويقدر يدخل من جهاز تاني.")) return;
+        fre.disabled = true;
+        call({ action: "chfree", key: key, name: a.name }).then(function (o) {
+          if (o && o.ok) { paint(o.accounts); msg("اتحرر جهاز " + a.name + ".", true); }
+          else { fre.disabled = false; msg(arabic(o && o.error)); }
+        }).catch(function (e) { fre.disabled = false; msg(arabic(String(e && e.message || e))); });
+      });
       var use = document.createElement("button");
       use.className = "mini ghost";
       use.textContent = "باسورد";
@@ -150,7 +165,7 @@
         $("cPass").focus();
         window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
       });
-      row.appendChild(nm); row.appendChild(use); row.appendChild(del);
+      row.appendChild(nm); row.appendChild(fre); row.appendChild(use); row.appendChild(del);
       box.appendChild(row);
     });
     $("count").textContent = accounts.length + " حساب";

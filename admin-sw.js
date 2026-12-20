@@ -1,4 +1,4 @@
-const CACHE_NAME = "challenge-admin-shell-v1";
+const CACHE_NAME = "challenge-admin-shell-v2";
 const SHELL_FILES = [
   "./admin.html",
   "./manifest.webmanifest",
