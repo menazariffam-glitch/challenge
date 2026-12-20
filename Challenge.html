@@ -75,6 +75,7 @@
     var t = String(err || "");
     if (/wrong name or password/i.test(t)) return "الاسم أو كلمة المرور غلط.";
     if (/open on another device/i.test(t)) return "الحساب ده مفتوح على جهاز تاني. اعمل خروج من الجهاز اللي فاتح عليه الأول، وبعدها ادخل من هنا.";
+    if (/account expired/i.test(t)) return "اشتراك الحساب ده خلص. كلّم الإدارة تجددهولك.";
     if (/type the venue code/i.test(t)) return "اكتب كود المكان.";
     if (/wrong venue code/i.test(t)) return "كود المكان غلط.";
     if (/venue code has expired/i.test(t)) return "كود المكان ده خلص.";
@@ -177,6 +178,7 @@
     call({ action: "chwhoami", token: h.token, dev: deviceId() }).then(function (o) {
       if (o && o.ok) { shutGate(); }
       else if (o && /open on another device/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} openGate(arabic(o.error)); }
+      else if (o && /account expired/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} openGate(arabic(o.error)); }
       else { try { localStorage.removeItem(KEY); } catch (e) {} openGate("الجلسة خلصت، ادخل تاني."); }
     }).catch(function () { openGate("مش قادر أوصل للسيرفر، جرّب تاني."); });
   } else {
