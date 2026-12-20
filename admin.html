@@ -18,6 +18,10 @@
   label{display:block;margin-bottom:10px}
   label span{display:block;font:700 12.5px system-ui;color:#9FB0C4;margin-bottom:5px}
   input{width:100%;height:46px;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:800 16px system-ui;padding:0 12px}
+  select{width:100%;height:46px;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:800 16px system-ui;padding:0 12px}
+  .nm i.sub{color:#C9A227;margin-top:3px}
+  .nm i.sub.off{color:#FF8A80}
+  .nm i.sub.none{color:#7F91A6}
   button{width:100%;height:46px;border-radius:12px;border:0;background:#C9A227;color:#1a1208;font:800 15px system-ui;cursor:pointer}
   button.ghost{background:#16202C;color:#DCE6F2;border:1px solid #263340}
   button.mini{width:auto;height:36px;padding:0 12px;border-radius:10px;font:800 13px system-ui}
@@ -61,6 +65,7 @@
       <label><span>الاسم</span><input id="nName" type="text" autocomplete="off"></label>
       <label><span>كلمة المرور</span><span class="pw"><input id="nPass" type="password" autocomplete="new-password"><button type="button" class="eye" data-for="nPass" aria-label="إظهار الباسورد"></button></span></label>
       <button id="add">إضافة</button>
+      <div class="hint">الحساب الجديد بيبدأ من النهاردة، لمدة شهر.</div>
     </div>
 
     <div class="card">
@@ -68,6 +73,15 @@
       <label><span>الاسم</span><input id="cName" type="text" autocomplete="off"></label>
       <label><span>كلمة المرور الجديدة</span><span class="pw"><input id="cPass" type="password" autocomplete="new-password"><button type="button" class="eye" data-for="cPass" aria-label="إظهار الباسورد"></button></span></label>
       <button id="chg">تغيير</button>
+    </div>
+
+    <div class="card">
+      <div style="font:800 14px system-ui;margin-bottom:8px">اشتراك حساب</div>
+      <label><span>الاسم</span><input id="sName" type="text" autocomplete="off"></label>
+      <label><span>تاريخ البداية</span><input id="sStart" type="date"></label>
+      <label><span>المدة</span><select id="sPlan"><option value="m">شهر</option><option value="y">سنة</option></select></label>
+      <button id="sub">حفظ الاشتراك</button>
+      <div class="hint" id="sEnd"></div>
     </div>
 
     <button class="ghost" id="out">خروج</button>
@@ -111,7 +125,32 @@
     if (/wrong name or password/i.test(s)) return "الاسم أو كلمة المرور غلط.";
     if (/^net$|^timeout$/i.test(s)) return "مش قادر أوصل للسيرفر، جرّب تاني.";
     if (/unknown action/i.test(s)) return "السيرفر لسه مش متظبط للصفحة دي. كلّم الأدمن.";
+    if (/account expired/i.test(s)) return "اشتراك الحساب ده خلص، جدده الأول.";
+    if (/start date is not a date/i.test(s)) return "تاريخ البداية مش مظبوط.";
     return s || "حصلت مشكلة، جرّب تاني.";
+  }
+
+  /* the subscription: a start day and a plan, and the end day they add up to */
+  function addMonths(ymd, n) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ""));
+    if (!m) return "";
+    var y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+    var last = new Date(Date.UTC(y, mo + n + 1, 0)).getUTCDate();
+    var dt = new Date(Date.UTC(y, mo + n, Math.min(d, last)));
+    var p = function (x) { return (x < 10 ? "0" : "") + x; };
+    return dt.getUTCFullYear() + "-" + p(dt.getUTCMonth() + 1) + "-" + p(dt.getUTCDate());
+  }
+  function subLine(a) {
+    if (!a.end) return "من غير تاريخ اشتراك";
+    var d = Number(a.left);
+    if (d > 0) return "باقي " + d + " يوم · ينتهي " + a.end;
+    if (d === 0) return "آخر يوم النهاردة · " + a.end;
+    return "انتهى من " + Math.abs(d) + " يوم · " + a.end;
+  }
+  function showEnd() {
+    var st = String($("sStart").value || ""), pl = $("sPlan").value === "y" ? 12 : 1;
+    var end = st ? addMonths(st, pl) : "";
+    $("sEnd").textContent = end ? ("ينتهي في " + end + " — الدخول بيقف بعد اليوم ده.") : "من غير تاريخ: الحساب مفتوح من غير انتهاء.";
   }
 
   function paint(accounts) {
@@ -127,9 +166,13 @@
       row.className = "row";
       var nm = document.createElement("div");
       nm.className = "nm";
-      nm.innerHTML = "<b></b><i></i>";
-      nm.querySelector("b").textContent = a.name;
-      nm.querySelector("i").textContent = (a.open ? ("مفتوح على جهاز" + (a.openAt ? (" · " + a.openAt) : "") + (a.at ? (" · اتضاف " + a.at) : "")) : (a.at ? ("اتضاف " + a.at) : ""));
+      var bEl = document.createElement("b"); bEl.textContent = a.name;
+      var iEl = document.createElement("i");
+      iEl.textContent = (a.open ? ("مفتوح على جهاز" + (a.openAt ? (" · " + a.openAt) : "") + (a.at ? (" · اتضاف " + a.at) : "")) : (a.at ? ("اتضاف " + a.at) : ""));
+      var sEl = document.createElement("i");
+      sEl.className = "sub" + (!a.end ? " none" : (Number(a.left) < 0 ? " off" : ""));
+      sEl.textContent = subLine(a);
+      nm.appendChild(bEl); nm.appendChild(iEl); nm.appendChild(sEl);
       var del = document.createElement("button");
       del.className = "mini ghost";
       del.textContent = "مسح";
@@ -165,7 +208,18 @@
         $("cPass").focus();
         window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
       });
-      row.appendChild(nm); row.appendChild(fre); row.appendChild(use); row.appendChild(del);
+      var sub = document.createElement("button");
+      sub.className = "mini ghost";
+      sub.textContent = "اشتراك";
+      sub.style.cssText = "font-size:11.5px;padding:0 8px";
+      sub.addEventListener("click", function () {
+        $("sName").value = a.name;
+        $("sStart").value = a.start || "";
+        $("sPlan").value = a.plan || "m";
+        showEnd();
+        try { $("sName").scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+      });
+      row.appendChild(nm); row.appendChild(sub); row.appendChild(fre); row.appendChild(use); row.appendChild(del);
       box.appendChild(row);
     });
     $("count").textContent = accounts.length + " حساب";
@@ -248,7 +302,26 @@
     }).catch(function (e) { $("chg").disabled = false; msg(arabic(String(e && e.message || e))); });
   });
 
+  $("sub").addEventListener("click", function () {
+    var nm = String($("sName").value || "").trim();
+    if (!nm) { msg("اكتب الاسم."); return; }
+    $("sub").disabled = true; msg("");
+    call({ action: "chsub", key: key, name: nm, start: String($("sStart").value || ""), plan: $("sPlan").value }).then(function (o) {
+      $("sub").disabled = false;
+      if (o && o.ok) { paint(o.accounts); showEnd(); msg("اتحفظ اشتراك " + nm + ".", true); }
+      else msg(arabic(o && o.error));
+    }).catch(function (e) { $("sub").disabled = false; msg(arabic(String(e && e.message || e))); });
+  });
+  $("sStart").addEventListener("input", showEnd);
+  $("sPlan").addEventListener("change", showEnd);
+
   $("out").addEventListener("click", function () { drop(); gateMsg(""); });
+
+  (function () {
+    var t = new Date(), p = function (x) { return (x < 10 ? "0" : "") + x; };
+    $("sStart").value = t.getFullYear() + "-" + p(t.getMonth() + 1) + "-" + p(t.getDate());
+    showEnd();
+  })();
 
   var held = "";
   try { held = sessionStorage.getItem(KEY) || ""; } catch (e) {}
