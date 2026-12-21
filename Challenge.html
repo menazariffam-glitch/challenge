@@ -1233,7 +1233,7 @@ window.ROOMS_SETTINGS = {
       <div class="cards" id="drillCards"></div>
       <button class="btn ghost" id="boardBtn" style="margin-top:2px">Leaderboard</button>
       <button class="btn gold" id="chOut" style="margin-top:8px">Log out</button>
-      <div class="verline" id="verLine">v1.11.7</div>
+      <div class="verline" id="verLine">v1.11.8</div>
     </div>
   </section>
 
@@ -1279,8 +1279,25 @@ window.ROOMS_SETTINGS = {
 
 <style id="ctWinZoomCss">
 #scrDrill[data-drill="call"] .cchip circle{stroke-width:14}
-#scrDrill[data-drill="winning"] .felt{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
-#scrDrill[data-drill="winning"] .felt svg{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#scrDrill[data-drill="winning"] .colB{display:flex;flex-direction:column;gap:8px;min-height:0}
+#scrDrill[data-drill="winning"] .felt{position:relative;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+#scrDrill[data-drill="winning"] .felt svg{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;width:100%;height:auto}
+#scrDrill[data-drill="winning"] #betPanel{flex:0 0 auto;max-height:132px;overflow-y:auto;scrollbar-width:none;padding:6px 10px 4px}
+#scrDrill[data-drill="winning"] #betPanel::-webkit-scrollbar{display:none}
+#scrDrill[data-drill="winning"] .brow{padding:4px 0}
+#scrDrill[data-drill="winning"] .brow .bl b{font-size:10px}
+#scrDrill[data-drill="winning"] .brow .bl i{font-size:7.5px}
+#scrDrill[data-drill="winning"] .total{padding:5px 0 2px;margin-top:2px}
+@media (orientation:landscape){
+  html:not(.rot) #scrDrill[data-drill="winning"] .colB{overflow:hidden}
+  html:not(.rot) #scrDrill[data-drill="winning"] .felt{flex:1 1 auto;min-height:80px;padding:4px}
+  html:not(.rot) #scrDrill[data-drill="winning"] .felt svg{height:100%;max-width:100%;max-height:100%}
+  html:not(.rot) #scrDrill[data-drill="winning"] #betPanel{max-height:36%}
+}
+html.rot #scrDrill[data-drill="winning"] .colB{overflow:hidden}
+html.rot #scrDrill[data-drill="winning"] .felt{flex:1 1 auto;min-height:80px;padding:4px}
+html.rot #scrDrill[data-drill="winning"] .felt svg{height:100%;max-width:100%;max-height:100%}
+html.rot #scrDrill[data-drill="winning"] #betPanel{max-height:36%}
 </style>
 <script id="ctWinZoom">
 (function(){
