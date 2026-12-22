@@ -202,10 +202,36 @@
     call({ action: "chtrial", code: cd, name: nm, dev: deviceId() }).then(function (o) {
       busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
       if (o && o.ok && o.token) { save(o); passEl.value = ""; shutGate(); return; }
+      if (o && o.needPass) { trialAskPass(nm); return; }
       if (o && /trial ended/i.test(String(o.error || ""))) { trialOffer(); return; }
       say(arabic(o && o.error));
     }).catch(function (e) {
       busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
+      say(arabic(String(e && e.message || e)));
+    });
+  }
+
+  /* a name that already belongs to an account signs in with its password:
+     the door must never turn a known name into a second account */
+  var trialPassName = "";
+  function trialAskPass(nm) {
+    trialPassName = nm;
+    var lab = (passEl && passEl.parentNode) ? passEl.parentNode.parentNode : null;
+    if (lab && lab.tagName === "LABEL") lab.style.display = "";
+    if (goEl) goEl.textContent = "دخول";
+    say("الاسم ده متسجل قبل كده، اكتب الباسورد بتاعه.");
+    try { passEl.focus(); } catch (e) {}
+  }
+  function trialLogin(nm) {
+    var pw = String(passEl.value || "");
+    if (!pw) { say("اكتب الباسورد."); passEl.focus(); return; }
+    busy = true; goEl.disabled = true; goEl.textContent = "بيدخل..."; say("");
+    call({ action: "chlogin", name: nm, pass: pw, dev: deviceId() }).then(function (o) {
+      busy = false; goEl.disabled = false; goEl.textContent = "دخول";
+      if (o && o.ok && o.token) { save(o); passEl.value = ""; trialPassName = ""; shutGate(); return; }
+      say(arabic(o && o.error));
+    }).catch(function (e) {
+      busy = false; goEl.disabled = false; goEl.textContent = "دخول";
       say(arabic(String(e && e.message || e)));
     });
   }
@@ -306,7 +332,11 @@
     if (busy) return;
     var nm = String(nameEl.value || "").replace(/\s+/g, " ").trim();
     var pw = String(passEl.value || "");
-    if (trialMode) { trialGo(nm); return; }
+    if (trialMode) {
+      if (trialPassName && nm === trialPassName) { trialLogin(trialPassName); return; }
+      if (trialPassName) { trialPassName = ""; if (goEl) goEl.textContent = "ابدأ التجربة"; }
+      trialGo(nm); return;
+    }
     if (!nm) { say("اكتب الاسم."); nameEl.focus(); return; }
     if (!pw) { say("اكتب كلمة المرور."); passEl.focus(); return; }
     if (pw.length < 4) { say("كلمة المرور قصيرة."); passEl.focus(); return; }
