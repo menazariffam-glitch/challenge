@@ -166,10 +166,7 @@
     var passLabel = (passEl && passEl.parentNode) ? passEl.parentNode.parentNode : null;
     if (passLabel && passLabel.tagName === "LABEL") passLabel.style.display = "none";
     var nameLabel = nameEl ? nameEl.parentNode : null;
-    /* the short link /challenge/t carries its own code: the door asks for the
-       name only, with no code field and no line about the trial */
-    var bareDoor = /\/t\/?$/.test(location.pathname);
-    if (nameLabel && !bareDoor && !document.getElementById("chCodeRow")) {
+    if (nameLabel && !document.getElementById("chCodeRow")) {
       var row = document.createElement("label");
       row.id = "chCodeRow";
       row.style.cssText = "display:block;margin-bottom:10px";
@@ -190,7 +187,7 @@
       note.style.cssText = "text-align:center;font:700 12px system-ui;color:#7C8A99;margin:0 0 10px";
       if (nameLabel) card.insertBefore(note, nameLabel);
     }
-    note.textContent = (bareDoor || /خلصت/.test(String(msg || ""))) ? "" : "التجربة شغالة ١٥ يوم، وبعدها بتقفل لوحدها";
+    note.textContent = /خلصت/.test(String(msg || "")) ? "" : "التجربة شغالة ١٥ يوم، وبعدها بتقفل لوحدها";
     if (goEl) goEl.textContent = "ابدأ التجربة";
     trialMode = true;
     gate.style.display = "flex";
