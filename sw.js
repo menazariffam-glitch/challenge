@@ -1,4 +1,4 @@
-var CACHE = 'challenge-v17';
+var CACHE = 'challenge-v18';
 var PAGE = './Challenge.html';
 var CORE = ['./manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon-180.png'];
 var OFFLINE = '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Challenge</title><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05070A;color:#EEF2F6;font:700 17px system-ui;text-align:center;padding:24px"><div><div style="margin-bottom:16px">مفيش نت دلوقتي</div><button onclick="location.reload()" style="height:46px;padding:0 26px;border:0;border-radius:12px;background:#C9A227;color:#1a1208;font:800 15px system-ui">جرّب تاني</button></div></body></html>';
@@ -66,19 +66,16 @@ self.addEventListener('fetch', function (e) {
   if (u.origin !== self.location.origin) return;
 
   if (r.mode === 'navigate') {
+    /* the newest page always wins when there is a connection: a cached copy is
+       only for when the network is gone, so a fresh deploy is never one visit
+       behind */
     e.respondWith(
-      caches.match(PAGE, { ignoreSearch: true }).then(function (hit) {
-        if (hit) {
-          fetch(new Request(r, { cache: 'no-cache' })).then(putPage).catch(function () {});
-          return hit;
-        }
-        return fetch(new Request(r, { cache: 'no-cache' })).then(function (res) {
-          putPage(res);
-          return res;
-        }).catch(function () {
-          return caches.match(PAGE, { ignoreSearch: true }).then(function (m) {
-            return m || new Response(OFFLINE, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-          });
+      fetch(new Request(r, { cache: 'no-cache' })).then(function (res) {
+        putPage(res);
+        return res;
+      }).catch(function () {
+        return caches.match(PAGE, { ignoreSearch: true }).then(function (m) {
+          return m || new Response(OFFLINE, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
         });
       })
     );
