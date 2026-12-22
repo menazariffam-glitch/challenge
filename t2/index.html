@@ -53,7 +53,7 @@
      decides nothing about dates: it only asks, and shows what the server says. */
   /* the short link carries no code in the address: /challenge/t is the trial */
   var TRIAL = String(qs.get("trial") || "").trim();
-  if (!TRIAL && /\/t\/?$/.test(location.pathname)) TRIAL = "TRIAL15";
+  if (!TRIAL && /\/t\d*\/?$/.test(location.pathname)) TRIAL = "TRIAL15";
   var trialMode = false;
 
   function say(t) { if (!msgEl) return; msgEl.textContent = t || ""; msgEl.style.display = t ? "" : "none"; }
