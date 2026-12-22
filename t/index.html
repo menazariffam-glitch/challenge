@@ -65,6 +65,23 @@
   var WALLET = "+201124544101";                 /* the Etisalat Cash wallet number, once Mina sends it */
   var PRICE_M = "١٠٠ جنيه في الشهر";
   var PRICE_Y = "١٠٠٠ جنيه في السنة";
+  try {
+    if (new URLSearchParams(location.search).get('offer') === '1') {
+      var __tryOffer = function () {
+        try {
+          var k = '';
+          try { k = localStorage.getItem('challenge.session.v1') || ''; } catch (e) {}
+          if (k) return true;
+          if (document.getElementById('chChatOpen')) return true;
+          var g = document.getElementById('chGate');
+          if (!g || !g.firstElementChild) return false;
+          trialOffer();
+          return true;
+        } catch (e) { return false; }
+      };
+      [400, 1000, 1800, 2800].forEach(function (ms) { setTimeout(__tryOffer, ms); });
+    }
+  } catch (e) {}
   function trialOffer() {
     var card = gate && gate.firstElementChild;
     if (!card) return;
@@ -378,7 +395,7 @@
      nothing to drill once the trial closes. The main app is untouched: without
      ?trial= nothing here switches on and the drills build their questions in
      the page exactly as before. */
-  var TQ = { on: false, deck: {}, busy: {}, last: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
+  var TQ = { on: false, deck: {}, busy: {}, tries: {}, last: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
   function tqTok() { var s2 = held(); return s2 && s2.token ? s2.token : ""; }
   /* one deck per exact set of drill settings, so changing a setting never
      leaves the drill holding questions built for the old one */
@@ -391,15 +408,45 @@
     call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(cfg || {}), n: 25 })
       .then(function (o) {
         TQ.busy[key] = false;
-        if (o && o.ok && o.qs && o.qs.length) TQ.deck[key] = (TQ.deck[key] || []).concat(o.qs);
-      }).catch(function () { TQ.busy[key] = false; });
+        if (o && o.ok && o.qs && o.qs.length) { TQ.deck[key] = (TQ.deck[key] || []).concat(o.qs); TQ.tries[key] = 0; }
+        else tqAgain(drill, cfg);
+      }).catch(function () { TQ.busy[key] = false; tqAgain(drill, cfg); });
+  }
+  /* a deck that did not come back is asked for again, a few times, so one slow
+     answer on a phone never leaves a drill with nothing to show */
+  function tqAgain(drill, cfg) {
+    var key = tqKey(drill, cfg);
+    TQ.tries[key] = (TQ.tries[key] || 0) + 1;
+    if (TQ.tries[key] > 5) return;
+    setTimeout(function () { tqFetch(drill, cfg); }, 700 * TQ.tries[key]);
+  }
+  /* any deck this drill already has, so a settings change (the sectors picked in
+     Section bets, say) never leaves the drill with an empty question */
+  function tqAny(drill, cfg) {
+    var ks = Object.keys(TQ.deck), i, best = "", n = 0, len, o;
+    for (i = 0; i < ks.length; i++) {
+      if (ks[i].indexOf(drill + "|") !== 0) continue;
+      len = (TQ.deck[ks[i]] || []).length;
+      if (!len) continue;
+      if (drill === "call") {
+        o = {};
+        try { o = JSON.parse(ks[i].slice(drill.length + 1)) || {}; } catch (e0) { o = {}; }
+        if (Number(o.count) !== Number((cfg || {}).count)) continue;
+      }
+      if (len > n) { n = len; best = ks[i]; }
+    }
+    return best;
   }
   function tqTake(drill, cfg) {
-    var key = tqKey(drill, cfg), d = TQ.deck[key] || [];
+    var key = tqKey(drill, cfg), use = key, d = TQ.deck[key] || [];
     if (d.length < 8) tqFetch(drill, cfg);
+    if (!d.length) {
+      use = tqAny(drill, cfg);
+      d = use ? (TQ.deck[use] || []).slice() : [];
+    }
     if (!d.length) return TQ.last[drill] ? JSON.parse(JSON.stringify(TQ.last[drill])) : null;
     var one = d.shift();
-    TQ.deck[key] = d;
+    TQ.deck[use] = d;
     TQ.last[drill] = one;
     return one;
   }
@@ -428,7 +475,13 @@
     for (var c = 0; c < TQ.counts.length; c++) {
       tqFetch("call", { count: TQ.counts[c], limit: (saved.call && saved.call.limit) || 15 });
     }
+    /* Section bets asks for the sectors the person picked, so keep a deck ready
+       for each sector on its own too */
+    for (var s1 = 0; s1 < TQ.sectors.length; s1++) {
+      tqFetch("bets", { sectors: [TQ.sectors[s1]] });
+    }
   }
+  TQ.sectors = ["voisins", "tiers", "orphans", "zeroplay"];
   TQ.counts = [3, 5, 8, 12];
   /* the three drills that build their question out of the sector table ask here */
   window.TQPOP = function (drill, local, want, cfg) {
@@ -471,6 +524,38 @@
         tqFetch(d, (saved[d] && typeof saved[d] === "object") ? saved[d] : {});
       }
     }
+    /* the person always sees what is happening: a drill that is still fetching
+       its questions says so instead of doing nothing when it is pressed */
+    var waiting = false;
+    function note(txt) {
+      var el = document.getElementById("tqWait");
+      if (!el) {
+        if (!txt) return;
+        el = document.createElement("div");
+        el.id = "tqWait";
+        el.style.cssText = "position:fixed;left:0;right:0;bottom:16px;z-index:99999;text-align:center;font:700 14px system-ui;color:#F4E9C8;pointer-events:none";
+        document.body.appendChild(el);
+      }
+      el.textContent = txt || "";
+      el.style.display = txt ? "" : "none";
+    }
+    function hold(d, t) {
+      if (waiting) return;
+      waiting = true;
+      var k = 0;
+      refetch(d);
+      note("بيجهّز الأسئلة…");
+      var tm = setInterval(function () {
+        k++;
+        if (k % 10 === 0) refetch(d);
+        if (ready(d)) { clearInterval(tm); waiting = false; note(""); t.click(); return; }
+        if (k > 150) {
+          clearInterval(tm); waiting = false;
+          note("مش قادر أجيب الأسئلة، جرّب تاني");
+          setTimeout(function () { note(""); }, 2500);
+        }
+      }, 120);
+    }
     document.addEventListener("click", function (e) {
       var t = e.target && e.target.closest ? e.target.closest(".dcard, #startBtn, .seg button") : null;
       if (!t || !TQ.on) return;
@@ -478,17 +563,11 @@
         var dd = t.getAttribute("data-d") || "";
         if (!dd) return;
         window.__tqDrill = dd;
-        if (!ready(dd)) {
-          e.preventDefault(); e.stopPropagation();
-          var k = 0, tm = setInterval(function () { k++; if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
-        }
+        if (!ready(dd)) { e.preventDefault(); e.stopPropagation(); hold(dd, t); }
         return;
       }
       if (t.id === "startBtn") {
-        if (!ready(window.__tqDrill)) {
-          e.preventDefault(); e.stopPropagation();
-          var n = 0, tn = setInterval(function () { n++; if (n % 25 === 0) refetch(window.__tqDrill); if (ready(window.__tqDrill) || n > 100) { clearInterval(tn); t.click(); } }, 120);
-        }
+        if (!ready(window.__tqDrill)) { e.preventDefault(); e.stopPropagation(); hold(window.__tqDrill, t); }
         return;
       }
       setTimeout(function () { if (window.__tqDrill) refetch(window.__tqDrill); }, 0);
