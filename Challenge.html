@@ -376,14 +376,16 @@
      nothing to drill once the trial closes. The main app is untouched: without
      ?trial= nothing here switches on and the drills build their questions in
      the page exactly as before. */
-  var TQ = { on: false, deck: {}, set: {}, busy: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
+  var TQ = { on: false, deck: {}, set: {}, busy: {}, gen: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
   function tqTok() { var s2 = held(); return s2 && s2.token ? s2.token : ""; }
   function tqFill(drill) {
     if (!TQ.on || TQ.busy[drill] || !tqTok()) return;
     TQ.busy[drill] = true;
+    var gen = TQ.gen[drill] || 0;
     call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(TQ.set[drill] || {}), n: 25 })
       .then(function (o) {
         TQ.busy[drill] = false;
+        if ((TQ.gen[drill] || 0) !== gen) return;
         if (o && o.ok && o.qs && o.qs.length) TQ.deck[drill] = (TQ.deck[drill] || []).concat(o.qs);
       }).catch(function () { TQ.busy[drill] = false; });
   }
@@ -397,6 +399,8 @@
         if (!TQ.on) return orig.apply(window.B, arguments);
         if (JSON.stringify(settings || {}) !== JSON.stringify(TQ.set[drill] || {})) {
           TQ.set[drill] = settings || {};
+          TQ.gen[drill] = (TQ.gen[drill] || 0) + 1;
+          TQ.busy[drill] = false;
           TQ.deck[drill] = [];
           tqFill(drill);
         }
@@ -423,6 +427,8 @@
     var next = cfg ? cfg : (want && want.length ? { sectors: want } : null);
     if (next && JSON.stringify(next) !== JSON.stringify(TQ.set[drill] || {})) {
       TQ.set[drill] = next;
+      TQ.gen[drill] = (TQ.gen[drill] || 0) + 1;
+      TQ.busy[drill] = false;
       TQ.deck[drill] = [];
       tqFill(drill);
     } else if (next) { TQ.set[drill] = next; }
@@ -431,6 +437,7 @@
     var one = null, tries = 0;
     while (d.length && tries++ < 400) {
       var q1 = d.shift();
+      if (cfg && cfg.count && q1 && q1.nums && q1.nums.length !== cfg.count) { d.push(q1); continue; }
       if (!want || !want.length || !q1 || !q1.key || want.indexOf(q1.key) >= 0) { one = q1; break; }
       d.push(q1);
     }
@@ -462,7 +469,7 @@
         window.__tqDrill = dd;
         if (TQ.on && !ready(dd)) {
           e.preventDefault(); e.stopPropagation();
-          var k = 0, tm = setInterval(function () { if (ready(dd) || ++k > 25) { clearInterval(tm); t.click(); } }, 120);
+          var k = 0, tm = setInterval(function () { if (ready(dd) || ++k > 50) { clearInterval(tm); t.click(); } }, 120);
         }
         return;
       }
@@ -473,6 +480,8 @@
           var sv = {};
           try { sv = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e9) { sv = {}; }
           if (sv[d2] && typeof sv[d2] === "object") TQ.set[d2] = sv[d2];
+          TQ.gen[d2] = (TQ.gen[d2] || 0) + 1;
+          TQ.busy[d2] = false;
           TQ.deck[d2] = [];
           tqFill(d2);
         }, 0);
@@ -480,7 +489,7 @@
       }
       if (t.id === "startBtn" && TQ.on && !ready(window.__tqDrill)) {
         e.preventDefault(); e.stopPropagation();
-        var n = 0, tn = setInterval(function () { if (ready(window.__tqDrill) || ++n > 25) { clearInterval(tn); t.click(); } }, 120);
+        var n = 0, tn = setInterval(function () { if (ready(window.__tqDrill) || ++n > 50) { clearInterval(tn); t.click(); } }, 120);
       }
     }, true);
   })();
