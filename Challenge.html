@@ -444,11 +444,16 @@
 
   /* a drill opens only when its questions are in hand */
   (function () {
+    function wantCfg(d) {
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e0) { saved = {}; }
+      var cfg = (saved[d] && typeof saved[d] === "object") ? saved[d] : {};
+      if (d === "call") cfg = { count: cfg.count || 5, limit: cfg.limit || 15 };
+      return cfg;
+    }
     function ready(d) {
       if (!d) return false;
-      var ks = Object.keys(TQ.deck), i;
-      for (i = 0; i < ks.length; i++) if (ks[i].indexOf(d + "|") === 0 && (TQ.deck[ks[i]] || []).length) return true;
-      return false;
+      return (TQ.deck[tqKey(d, wantCfg(d))] || []).length > 0;
     }
     function refetch(d) {
       var saved = {};
