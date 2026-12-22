@@ -524,14 +524,14 @@
         window.__tqDrill = dd;
         if (!ready(dd)) {
           e.preventDefault(); e.stopPropagation();
-          var k = 0, tm = setInterval(function () { k++; if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
+          var k = 0, tm = setInterval(function () { k++; if (!t.isConnected || !t.offsetParent) { clearInterval(tm); return; } if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
         }
         return;
       }
       if (t.id === "startBtn") {
         if (!ready(window.__tqDrill)) {
           e.preventDefault(); e.stopPropagation();
-          var n = 0, tn = setInterval(function () { n++; if (n % 25 === 0) refetch(window.__tqDrill); if (ready(window.__tqDrill) || n > 100) { clearInterval(tn); t.click(); } }, 120);
+          var n = 0, tn = setInterval(function () { n++; if (!t.isConnected || !t.offsetParent) { clearInterval(tn); return; } if (n % 25 === 0) refetch(window.__tqDrill); if (ready(window.__tqDrill) || n > 100) { clearInterval(tn); t.click(); } }, 120);
         }
         return;
       }
