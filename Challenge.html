@@ -51,7 +51,9 @@
      One link, one code. Whoever opens it gets a trial account of his own, and
      the server closes every one of them on the trial's own last day. The page
      decides nothing about dates: it only asks, and shows what the server says. */
+  /* the short link carries no code in the address: /challenge/t is the trial */
   var TRIAL = String(qs.get("trial") || "").trim();
+  if (!TRIAL && /\/t\/?$/.test(location.pathname)) TRIAL = "TRIAL15";
   var trialMode = false;
 
   function say(t) { if (!msgEl) return; msgEl.textContent = t || ""; msgEl.style.display = t ? "" : "none"; }
