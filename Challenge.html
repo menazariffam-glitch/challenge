@@ -340,6 +340,45 @@
   });
 
   /* a session that is still good opens the drill straight away; one that has ended asks again */
+  /* ---- trial: the drills take every question from the server -------------
+     The page keeps no generator of its own in the trial, so a copy of it has
+     nothing to drill once the trial closes. The main app is untouched: without
+     ?trial= nothing here switches on and the drills build their questions in
+     the page exactly as before. */
+  var TQ = { on: false, deck: {}, set: {}, busy: {}, drills: ["color", "table", "winning", "picture", "neighbour"] };
+  function tqTok() { var s2 = held(); return s2 && s2.token ? s2.token : ""; }
+  function tqFill(drill) {
+    if (!TQ.on || TQ.busy[drill] || !tqTok()) return;
+    TQ.busy[drill] = true;
+    call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(TQ.set[drill] || {}), n: 15 })
+      .then(function (o) {
+        TQ.busy[drill] = false;
+        if (o && o.ok && o.qs && o.qs.length) TQ.deck[drill] = (TQ.deck[drill] || []).concat(o.qs);
+      }).catch(function () { TQ.busy[drill] = false; });
+  }
+  function tqStart() {
+    if (!TRIAL || !tqTok()) return;
+    TQ.on = true;
+    if (!window.B || !window.B.makeQuestion) { setTimeout(tqStart, 400); return; }
+    if (!window.B.__tq) {
+      var orig = window.B.makeQuestion;
+      window.B.makeQuestion = function (drill, settings) {
+        if (!TQ.on) return orig.apply(window.B, arguments);
+        TQ.set[drill] = settings || {};
+        var d = TQ.deck[drill] || [];
+        if (d.length < 6) tqFill(drill);
+        if (!d.length) throw new Error("trial: waiting for a question from the server");
+        var one = d.shift();
+        TQ.deck[drill] = d;
+        return one;
+      };
+      window.B.__tq = true;
+    }
+    for (var i = 0; i < TQ.drills.length; i++) tqFill(TQ.drills[i]);
+  }
+  var __shut = shutGate;
+  shutGate = function () { try { tqStart(); } catch (e) {} __shut(); };
+
   var h = held();
   if (TRIAL) trialUI("");
   if (h && h.token) {
