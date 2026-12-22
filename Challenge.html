@@ -376,7 +376,7 @@
      nothing to drill once the trial closes. The main app is untouched: without
      ?trial= nothing here switches on and the drills build their questions in
      the page exactly as before. */
-  var TQ = { on: false, deck: {}, busy: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
+  var TQ = { on: false, deck: {}, busy: {}, last: {}, drills: ["color", "table", "winning", "picture", "neighbour", "call", "bets", "sectors"] };
   function tqTok() { var s2 = held(); return s2 && s2.token ? s2.token : ""; }
   /* one deck per exact set of drill settings, so changing a setting never
      leaves the drill holding questions built for the old one */
@@ -395,9 +395,10 @@
   function tqTake(drill, cfg) {
     var key = tqKey(drill, cfg), d = TQ.deck[key] || [];
     if (d.length < 8) tqFetch(drill, cfg);
-    if (!d.length) return null;
+    if (!d.length) return TQ.last[drill] ? JSON.parse(JSON.stringify(TQ.last[drill])) : null;
     var one = d.shift();
     TQ.deck[key] = d;
+    TQ.last[drill] = one;
     return one;
   }
   function tqStart() {
@@ -453,7 +454,9 @@
     }
     function ready(d) {
       if (!d) return false;
-      return (TQ.deck[tqKey(d, wantCfg(d))] || []).length > 0;
+      if ((TQ.deck[tqKey(d, wantCfg(d))] || []).length > 0) return true;
+      if (TQ.last[d]) return true;
+      return false;
     }
     function refetch(d) {
       var saved = {};
