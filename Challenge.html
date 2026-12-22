@@ -202,6 +202,7 @@
     call({ action: "chtrial", code: cd, name: nm, dev: deviceId() }).then(function (o) {
       busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
       if (o && o.ok && o.token) { save(o); passEl.value = ""; shutGate(); return; }
+      if (o && /trial ended/i.test(String(o.error || ""))) { trialOffer(); return; }
       say(arabic(o && o.error));
     }).catch(function (e) {
       busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
