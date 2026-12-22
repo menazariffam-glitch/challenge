@@ -61,6 +61,18 @@
     </div>
 
     <div class="card">
+      <div style="font:800 14px system-ui;margin-bottom:8px">الرسائل <span id="msgCount" class="hint" style="display:inline"></span></div>
+      <div id="threads"><div class="hint">مفيش رسائل.</div></div>
+      <div id="threadView" style="display:none;margin-top:12px">
+        <div id="threadWho" style="font:800 12.5px system-ui;margin-bottom:6px"></div>
+        <div id="threadMsgs" dir="rtl" style="max-height:250px;overflow-y:auto;background:#0B1219;border:1px solid #223041;border-radius:12px;padding:8px;margin-bottom:8px"></div>
+        <textarea id="replyTxt" dir="rtl" rows="2" placeholder="اكتب الرد..." style="width:100%;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:700 13px system-ui;padding:10px;resize:none"></textarea>
+        <button id="replyGo" style="margin-top:8px">ابعت الرد</button>
+        <button id="threadBack" class="ghost" style="margin-top:6px">رجوع للرسائل</button>
+      </div>
+    </div>
+
+    <div class="card">
       <div style="font:800 14px system-ui;margin-bottom:8px">إضافة حساب</div>
       <label><span>الاسم</span><input id="nName" type="text" autocomplete="off"></label>
       <label><span>كلمة المرور</span><span class="pw"><input id="nPass" type="password" autocomplete="new-password"><button type="button" class="eye" data-for="nPass" aria-label="إظهار الباسورد"></button></span></label>
@@ -225,6 +237,72 @@
     $("count").textContent = accounts.length + " حساب";
   }
 
+  /* ---- messages: one thread per person, and an answer that goes back to him ---- */
+  var curDev = "";
+  function threadPaint(msgs) {
+    var box = $("threadMsgs");
+    box.innerHTML = (msgs || []).map(function (m) {
+      var mine = m.from === "a";
+      return '<div style="margin:6px 0;text-align:left"><span dir="rtl" style="display:inline-block;max-width:86%;padding:8px 10px;border-radius:12px;'
+        + (mine ? 'background:#C9A227;color:#1a1208' : 'background:#1E2A36;color:#EEF2F6')
+        + ';font:700 12.5px system-ui;line-height:1.6;text-align:right">'
+        + String(m.text || "").replace(/[<>&]/g, function (c) { return ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]; })
+        + '<div style="font:700 10px system-ui;opacity:.65;margin-top:4px">' + String(m.at || "").slice(11) + '</div></span></div>';
+    }).join("") || '<div class="hint">مفيش رسائل.</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function threadOpen(dev) {
+    curDev = dev;
+    call({ action: "chthread", key: key, dev: dev }).then(function (o) {
+      if (!o || !o.ok) { msg(arabic(o && o.error)); return; }
+      $("threadView").style.display = "block";
+      $("threadWho").textContent = (o.name || "بدون اسم") + (o.phone ? (" · " + o.phone) : "");
+      threadPaint(o.msgs);
+      try { $("threadView").scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+    }).catch(function (e) { msg(arabic(String(e && e.message || e))); });
+  }
+  function threadsLoad() {
+    call({ action: "chthreads", key: key }).then(function (o) {
+      var box = $("threads");
+      if (!o || !o.ok) { box.innerHTML = '<div class="hint">' + arabic(o && o.error) + '</div>'; return; }
+      var list = o.threads || [];
+      $("msgCount").textContent = list.length ? ("(" + list.length + ")") : "";
+      if (!list.length) { box.innerHTML = '<div class="hint">مفيش رسائل.</div>'; return; }
+      box.innerHTML = "";
+      list.forEach(function (t) {
+        var row = document.createElement("div");
+        row.className = "row";
+        var nm = document.createElement("div");
+        nm.className = "nm";
+        var b = document.createElement("b"); b.textContent = (t.name || "بدون اسم") + (t.phone ? (" · " + t.phone) : "");
+        var i = document.createElement("i"); i.textContent = t.last || "";
+        var s2 = document.createElement("i"); s2.className = "sub";
+        s2.textContent = (t.at || "") + (t.from === "u" ? " · من العميل" : " · ردك");
+        nm.appendChild(b); nm.appendChild(i); nm.appendChild(s2);
+        var open = document.createElement("button");
+        open.className = "mini ghost"; open.textContent = "افتح";
+        open.addEventListener("click", function () { threadOpen(t.dev); });
+        row.appendChild(nm); row.appendChild(open);
+        box.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+  $("replyGo").addEventListener("click", function () {
+    var text = String($("replyTxt").value || "").trim();
+    if (!text) { msg("اكتب الرد الأول."); return; }
+    var b = $("replyGo");
+    b.disabled = true; b.textContent = "بيبعت...";
+    call({ action: "chreply", key: key, dev: curDev, text: text }).then(function (o) {
+      b.disabled = false; b.textContent = "ابعت الرد";
+      if (o && o.ok) { $("replyTxt").value = ""; threadPaint(o.msgs); threadsLoad(); msg("اتبعت الرد.", true); return; }
+      msg(arabic(o && o.error));
+    }).catch(function (e) { b.disabled = false; b.textContent = "ابعت الرد"; msg(arabic(String(e && e.message || e))); });
+  });
+  $("threadBack").addEventListener("click", function () {
+    $("threadView").style.display = "none";
+    curDev = "";
+  });
+
   function load() {
     call({ action: "chlist", key: key }).then(function (o) {
       if (o && o.ok) { paint(o.accounts); return; }
@@ -245,6 +323,7 @@
     $("gateCard").style.display = "none";
     $("panel").style.display = "block";
     load();
+    threadsLoad();
   }
 
   $("go").addEventListener("click", function () {
