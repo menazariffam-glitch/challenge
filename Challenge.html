@@ -454,8 +454,9 @@
     }
     function ready(d) {
       if (!d) return false;
-      if ((TQ.deck[tqKey(d, wantCfg(d))] || []).length > 0) return true;
       if (TQ.last[d]) return true;
+      var ks = Object.keys(TQ.deck), i;
+      for (i = 0; i < ks.length; i++) if (ks[i].indexOf(d + "|") === 0 && (TQ.deck[ks[i]] || []).length) return true;
       return false;
     }
     function refetch(d) {
