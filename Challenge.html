@@ -395,7 +395,11 @@
       var orig = window.B.makeQuestion;
       window.B.makeQuestion = function (drill, settings) {
         if (!TQ.on) return orig.apply(window.B, arguments);
-        TQ.set[drill] = settings || {};
+        if (JSON.stringify(settings || {}) !== JSON.stringify(TQ.set[drill] || {})) {
+          TQ.set[drill] = settings || {};
+          TQ.deck[drill] = [];
+          tqFill(drill);
+        }
         var d = TQ.deck[drill] || [];
         if (d.length < 8) tqFill(drill);
         if (!d.length) throw new Error("trial: waiting for a question from the server");
@@ -405,13 +409,23 @@
       };
       window.B.__tq = true;
     }
-    for (var i = 0; i < TQ.drills.length; i++) tqFill(TQ.drills[i]);
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e0) { saved = {}; }
+    for (var i = 0; i < TQ.drills.length; i++) {
+      var dn = TQ.drills[i];
+      if (saved[dn] && typeof saved[dn] === "object") TQ.set[dn] = saved[dn];
+      tqFill(dn);
+    }
   }
   /* the three drills that build their question out of the sector table ask here */
   window.TQPOP = function (drill, local, want, cfg) {
     if (!TQ.on) return local;
-    if (cfg) TQ.set[drill] = cfg;
-    if (want && want.length) TQ.set[drill] = { sectors: want };
+    var next = cfg ? cfg : (want && want.length ? { sectors: want } : null);
+    if (next && JSON.stringify(next) !== JSON.stringify(TQ.set[drill] || {})) {
+      TQ.set[drill] = next;
+      TQ.deck[drill] = [];
+      tqFill(drill);
+    } else if (next) { TQ.set[drill] = next; }
     var d = TQ.deck[drill] || [];
     if (d.length < 8) tqFill(drill);
     var one = null, tries = 0;
@@ -435,6 +449,41 @@
     return Number(one.i || 0);
   };
 
+  /* a drill opens only when its questions are in hand: after a setting changes the
+     deck is fetched again, and the card or the Start button waits for it */
+  (function () {
+    function ready(d) { return !!(d && (TQ.deck[d] || []).length); }
+    document.addEventListener("click", function (e) {
+      var t = e.target && e.target.closest ? e.target.closest(".dcard, #startBtn") : null;
+      if (!t) return;
+      if (t.classList && t.classList.contains("dcard")) {
+        var dd = t.getAttribute("data-d") || "";
+        if (!dd) return;
+        window.__tqDrill = dd;
+        if (TQ.on && !ready(dd)) {
+          e.preventDefault(); e.stopPropagation();
+          var k = 0, tm = setInterval(function () { if (ready(dd) || ++k > 25) { clearInterval(tm); t.click(); } }, 120);
+        }
+        return;
+      }
+      var sg = e.target && e.target.closest ? e.target.closest(".seg button") : null;
+      if (sg && TQ.on && window.__tqDrill) {
+        var d2 = window.__tqDrill;
+        setTimeout(function () {
+          var sv = {};
+          try { sv = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e9) { sv = {}; }
+          if (sv[d2] && typeof sv[d2] === "object") TQ.set[d2] = sv[d2];
+          TQ.deck[d2] = [];
+          tqFill(d2);
+        }, 0);
+        return;
+      }
+      if (t.id === "startBtn" && TQ.on && !ready(window.__tqDrill)) {
+        e.preventDefault(); e.stopPropagation();
+        var n = 0, tn = setInterval(function () { if (ready(window.__tqDrill) || ++n > 25) { clearInterval(tn); t.click(); } }, 120);
+      }
+    }, true);
+  })();
   var __shut = shutGate;
   shutGate = function () { try { tqStart(); } catch (e) {} __shut(); };
 
