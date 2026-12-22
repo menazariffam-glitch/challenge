@@ -65,6 +65,23 @@
   var WALLET = "+201124544101";                 /* the Etisalat Cash wallet number, once Mina sends it */
   var PRICE_M = "١٠٠ جنيه في الشهر";
   var PRICE_Y = "١٠٠٠ جنيه في السنة";
+  try {
+    if (new URLSearchParams(location.search).get('offer') === '1') {
+      var __tryOffer = function () {
+        try {
+          var k = '';
+          try { k = localStorage.getItem('challenge.session.v1') || ''; } catch (e) {}
+          if (k) return true;
+          if (document.getElementById('chChatOpen')) return true;
+          var g = document.getElementById('chGate');
+          if (!g || !g.firstElementChild) return false;
+          trialOffer();
+          return true;
+        } catch (e) { return false; }
+      };
+      [400, 1000, 1800, 2800].forEach(function (ms) { setTimeout(__tryOffer, ms); });
+    }
+  } catch (e) {}
   function trialOffer() {
     var card = gate && gate.firstElementChild;
     if (!card) return;
