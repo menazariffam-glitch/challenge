@@ -455,22 +455,9 @@
       };
       window.B.__tq = true;
     }
-    var saved = {};
-    try { saved = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e0) { saved = {}; }
-    for (var i = 0; i < TQ.drills.length; i++) {
-      var dn = TQ.drills[i];
-      tqFetch(dn, (saved[dn] && typeof saved[dn] === "object") ? saved[dn] : {});
-    }
-    /* the call drill lets the person choose 3, 5, 8 or 12 numbers, so keep one
-       deck ready for each of those choices */
-    for (var c = 0; c < TQ.counts.length; c++) {
-      tqFetch("call", { count: TQ.counts[c], limit: (saved.call && saved.call.limit) || 15 });
-    }
-    /* Section bets asks for the sectors the person picked, so keep a deck ready
-       for each sector on its own too */
-    for (var s1 = 0; s1 < TQ.sectors.length; s1++) {
-      tqFetch("bets", { sectors: [TQ.sectors[s1]] });
-    }
+    /* nothing is fetched here on purpose: a deck is asked for when a drill is
+       opened, one drill at a time, so a phone connection is never asked to
+       carry sixteen decks before the first drill can start */
   }
   TQ.sectors = ["voisins", "tiers", "orphans", "zeroplay"];
   TQ.counts = [3, 5, 8, 12];
@@ -509,8 +496,7 @@
       var saved = {};
       try { saved = JSON.parse(localStorage.getItem("ct.settings.v2") || "{}") || {}; } catch (e0) { saved = {}; }
       if (d === "call") {
-        var lim = (saved.call && saved.call.limit) || 15;
-        for (var c = 0; c < TQ.counts.length; c++) tqFetch("call", { count: TQ.counts[c], limit: lim });
+        tqFetch("call", { count: (saved.call && saved.call.count) || 5, limit: (saved.call && saved.call.limit) || 15 });
       } else {
         tqFetch(d, (saved[d] && typeof saved[d] === "object") ? saved[d] : {});
       }
@@ -522,6 +508,9 @@
         var dd = t.getAttribute("data-d") || "";
         if (!dd) return;
         window.__tqDrill = dd;
+        /* these three ask for their question only when Start is pressed, so the
+           setup screen opens straight away and the deck is fetched behind it */
+        if (dd === "picture" || dd === "call" || dd === "neighbour") { refetch(dd); return; }
         if (!ready(dd)) {
           e.preventDefault(); e.stopPropagation();
           var k = 0, tm = setInterval(function () { k++; if (!t.isConnected || !t.offsetParent) { clearInterval(tm); return; } if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
