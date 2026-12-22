@@ -1636,5 +1636,496 @@ html.rot #scrDrill[data-drill="winning"] #betPanel{max-height:36%}
 })();
 </script>
 
+<script>
+/* Challenge - subscription and contact chat.
+   Injected before </body>. Nothing here touches the drills: the login gate gets
+   one more link, and a signed-in player gets a chat button. Everything is off
+   when the server's flag is off, and every word of the flow comes from the
+   server so the price and the wallet number live in one place. */
+(function () {
+  'use strict';
+  if (window.__chSub) return;
+  window.__chSub = 1;
+
+  var DEF = 'https://script.google.com/macros/s/AKfycbxIjLZIsE7JO_0zTk_rVpqcwrRvdbFhOKT-9px5g8P8HsplqjODYcgpQk_L4-lp2k2N/exec';
+  var qs = new URLSearchParams(location.search);
+  var EP = qs.get('ep') || DEF;
+  var SESS = 'challenge.session.v1';
+  var DEV = 'challenge.device.v1';
+  var MINE = 'ch.sub.v1';
+  var cfg = null;
+  var poll = null;
+  var chatPoll = null;
+  var cur = null;      /* the request this phone is waiting on */
+
+  /* ---------- the wire ---------- */
+  function call(params) {
+    return new Promise(function (res, rej) {
+      var cb = 'subcb' + Math.random().toString(36).slice(2);
+      var s = document.createElement('script');
+      var done = false;
+      var q = Object.keys(params).map(function (k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(params[k] === null || params[k] === undefined ? '' : params[k]);
+      }).join('&');
+      window[cb] = function (o) { done = true; clean(); res(o || {}); };
+      s.src = EP + (EP.indexOf('?') >= 0 ? '&' : '?') + q + '&callback=' + cb;
+      s.onerror = function () { if (done) return; clean(); rej(new Error('net')); };
+      function clean() {
+        try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+        if (s.parentNode) s.parentNode.removeChild(s);
+      }
+      document.head.appendChild(s);
+      setTimeout(function () { if (!done) { clean(); rej(new Error('timeout')); } }, 20000);
+    });
+  }
+
+  function words(err) {
+    var t = String(err || '');
+    if (/^net$|^timeout$/i.test(t)) return 'مش قادر أوصل للسيرفر، جرّب تاني.';
+    if (/subs off/i.test(t)) return 'الاشتراك مقفول دلوقتي.';
+    if (/type your name/i.test(t)) return 'اكتب الاسم.';
+    if (/phone is not right/i.test(t)) return 'رقم الموبايل مش مظبوط.';
+    if (/operation number is not right/i.test(t)) return 'رقم العملية مش مظبوط.';
+    if (/already in another request/i.test(t)) return 'رقم العملية ده متسجل في طلب تاني.';
+    if (/too many requests/i.test(t)) return 'فيه طلبات كتير مستنية، جرّب بعد شوية.';
+    if (/not confirmed yet/i.test(t)) return 'الطلب لسه مستني تأكيد الإدارة.';
+    if (/code is not right/i.test(t)) return 'الكود غلط.';
+    if (/code has expired/i.test(t)) return 'الكود انتهت مدته، كلّم الإدارة.';
+    if (/used already/i.test(t)) return 'الكود ده استخدم قبل كده.';
+    if (/already an account/i.test(t)) return 'الاسم ده متاخد، اختار يوزر تاني.';
+    if (/password is shorter/i.test(t)) return 'الباسورد أقل من ٤ حروف.';
+    if (/type the user name/i.test(t)) return 'اكتب اليوزر.';
+    if (/type a message/i.test(t)) return 'اكتب رسالتك.';
+    if (/signed out|account expired|another device/i.test(t)) return 'الجلسة انتهت، اقفل الصفحة وافتحها وادخل تاني.';
+    return t || 'حصلت مشكلة، جرّب تاني.';
+  }
+
+  /* ---------- the pieces on screen ---------- */
+  var CSS = 'position:fixed;inset:0;z-index:2147483640;background:rgba(3,6,10,.86);display:flex;align-items:center;justify-content:center;padding:16px;font:600 14px system-ui,-apple-system,Segoe UI,Roboto,Arial';
+  var BOX = 'width:100%;max-width:360px;background:#0E141C;border:1px solid #223041;border-radius:18px;padding:16px 15px 14px;color:#EEF2F6;max-height:88vh;overflow:auto';
+  var IN = 'width:100%;height:44px;border-radius:11px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:800 15px system-ui;padding:0 11px';
+  var BT = 'width:100%;height:46px;border-radius:11px;border:0;background:#C9A227;color:#1a1208;font:800 15px system-ui;cursor:pointer';
+  var GH = 'width:100%;height:44px;border-radius:11px;border:1px solid #263340;background:#16202C;color:#DCE6F2;font:800 14px system-ui;cursor:pointer';
+  var LB = 'display:block;margin-bottom:9px';
+  var SP = 'display:block;font:700 12px system-ui;color:#9FB0C4;margin-bottom:4px';
+
+  function el(tag, css, html) {
+    var e = document.createElement(tag);
+    if (css) e.setAttribute('style', css);
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  }
+
+  function esc(t) {
+    return String(t === null || t === undefined ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  var sheet = null;
+  function open() {
+    if (!sheet) {
+      sheet = el('div', CSS);
+      sheet.id = 'subSheet';
+      sheet.addEventListener('click', function (e) { if (e.target === sheet) close(); });
+      document.body.appendChild(sheet);
+    }
+    sheet.style.display = 'flex';
+  }
+  function close() {
+    if (sheet) sheet.style.display = 'none';
+    if (poll) { clearInterval(poll); poll = null; }
+  }
+
+  function panel(inner) {
+    var box = el('div', BOX);
+    box.appendChild(inner);
+    sheet.innerHTML = '';
+    sheet.appendChild(box);
+  }
+
+  function head(title, sub) {
+    var h = el('div', '');
+    h.appendChild(el('div', 'text-align:center;font:800 17px system-ui;margin-bottom:2px', esc(title)));
+    if (sub) h.appendChild(el('div', 'text-align:center;font:700 13px system-ui;color:#C9A227;margin-bottom:12px', esc(sub)));
+    else h.appendChild(el('div', 'height:10px'));
+    return h;
+  }
+
+  function note(text, color) {
+    return el('div', 'margin-top:9px;text-align:center;font:700 12.5px system-ui;color:' + (color || '#FF8A80'), esc(text || ''));
+  }
+
+  function closeX() {
+    var x = el('button', 'position:absolute;top:8px;left:8px;width:34px;height:34px;border:0;background:transparent;color:#7F91A6;font:800 20px system-ui;cursor:pointer', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'إغلاق');
+    x.onclick = close;
+    return x;
+  }
+
+  /* ---------- the offer ---------- */
+  function stepOffer() {
+    var wrap = el('div', 'position:relative');
+    wrap.appendChild(closeX());
+    wrap.appendChild(head('اشتراك Challenge', 'الأسعار والدفع'));
+    var money = cfg.m + ' جنيه للشهر · ' + cfg.y + ' جنيه للسنة';
+    wrap.appendChild(el('div', 'text-align:center;font:800 15px system-ui;color:#EEF2F6;margin:2px 0 10px', esc(money)));
+    var box = el('div', 'background:#111A24;border:1px solid #263340;border-radius:12px;padding:11px;margin-bottom:10px');
+    box.appendChild(el('div', 'font:700 12.5px system-ui;color:#9FB0C4;margin-bottom:4px', 'حوّل على محفظة اتصالات كاش'));
+    box.appendChild(el('div', 'font:800 20px system-ui;color:#C9A227;direction:ltr;text-align:center;letter-spacing:.5px;user-select:all;-webkit-user-select:all', esc(cfg.wallet)));
+    /* one tap copies the number, so nobody has to retype it into the wallet */
+    var cp = el('button', 'margin-top:8px;width:100%;height:34px;border-radius:9px;border:1px solid #3A2E14;background:#16202C;color:#C9A227;font:800 12.5px system-ui;cursor:pointer', 'انسخ رقم المحفظة');
+    cp.type = 'button';
+    cp.onclick = function () {
+      var t = String(cfg.wallet || '');
+      var label = cp.textContent;
+      function done() { cp.textContent = 'اتنسخ'; setTimeout(function () { cp.textContent = label; }, 1600); }
+      function fallback() {
+        var a = document.createElement('textarea');
+        a.value = t;
+        a.setAttribute('style', 'position:fixed;top:0;left:0;opacity:0');
+        document.body.appendChild(a);
+        a.select();
+        try { document.execCommand('copy'); done(); } catch (e2) { cp.textContent = t; }
+        document.body.removeChild(a);
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(t).then(done, fallback);
+          return;
+        }
+      } catch (e) {}
+      fallback();
+    };
+    box.appendChild(cp);
+    wrap.appendChild(box);
+    wrap.appendChild(el('div', 'font:600 12.5px system-ui;color:#9FB0C4;line-height:1.7;margin-bottom:12px',
+      'بعد التحويل، ابعت اسمك ورقم الموبايل ورقم عملية التحويل. الإدارة بتراجع التحويل وبعدها بيوصلك كود، والكود ده اللي بيفتح حسابك.'));
+    var go = el('button', BT, 'حوّلت — أكمل');
+    go.type = 'button';
+    go.onclick = stepForm;
+    wrap.appendChild(go);
+    var have = el('button', GH, 'عندي طلب قبل كده');
+    have.type = 'button';
+    have.setAttribute('style', GH + 'margin-top:8px');
+    have.onclick = function () { resume(); };
+    wrap.appendChild(have);
+    panel(wrap);
+  }
+
+  /* ---------- name, phone, operation number ---------- */
+  function stepForm() {
+    var wrap = el('div', 'position:relative');
+    wrap.appendChild(closeX());
+    wrap.appendChild(head('طلب اشتراك', 'الاسم ورقم الموبايل ورقم العملية'));
+
+    var n = el('input', IN); n.id = 'subName'; n.type = 'text'; n.autocomplete = 'name';
+    var p = el('input', IN); p.id = 'subPhone'; p.type = 'tel'; p.autocomplete = 'tel'; p.inputMode = 'tel';
+    var o = el('input', IN); o.id = 'subOp'; o.type = 'text'; o.inputMode = 'numeric';
+    var save = (cur && cur.name) || '';
+    n.value = save;
+
+    [[ 'الاسم', n ], [ 'رقم الموبايل', p ], [ 'رقم العملية', o ]].forEach(function (row) {
+      var l = el('label', LB);
+      l.appendChild(el('span', SP, row[0]));
+      l.appendChild(row[1]);
+      wrap.appendChild(l);
+    });
+
+    var msg = note('');
+    var go = el('button', BT, 'إرسال الطلب');
+    go.type = 'button';
+    go.onclick = function () {
+      var name = String(n.value || '').trim(), phone = String(p.value || '').trim(), op = String(o.value || '').trim();
+      if (name.length < 3) { msg.textContent = 'اكتب الاسم.'; return; }
+      if (phone.replace(/[^0-9]/g, '').length < 8) { msg.textContent = 'رقم الموبايل مش مظبوط.'; return; }
+      if (op.replace(/[^0-9]/g, '').length < 4) { msg.textContent = 'رقم العملية مش مظبوط.'; return; }
+      go.disabled = true; go.textContent = 'بيبعت...'; msg.textContent = '';
+      call({ action: 'chsubask', name: name, phone: phone, op: op }).then(function (r) {
+        go.disabled = false; go.textContent = 'إرسال الطلب';
+        if (r && r.ok && r.id) {
+          cur = { id: r.id, name: name };
+          try { localStorage.setItem(MINE, JSON.stringify(cur)); } catch (e) {}
+          stepWait();
+          return;
+        }
+        msg.textContent = words(r && r.error);
+      }).catch(function (e) {
+        go.disabled = false; go.textContent = 'إرسال الطلب';
+        msg.textContent = words(String(e && e.message || e));
+      });
+    };
+    wrap.appendChild(go);
+    wrap.appendChild(msg);
+    panel(wrap);
+  }
+
+  /* ---------- waiting for the admin, then the code ---------- */
+  function stepWait() {
+    if (!cur || !cur.id) { stepOffer(); return; }
+    if (poll) { clearInterval(poll); poll = null; }
+    var wrap = el('div', 'position:relative');
+    wrap.appendChild(closeX());
+    wrap.appendChild(head('طلبك وصل', 'مستني تأكيد الإدارة'));
+    var body = el('div', '');
+    wrap.appendChild(body);
+    var msg = note('');
+    wrap.appendChild(msg);
+    panel(wrap);
+
+    function paint(r) {
+      body.innerHTML = '';
+      if (!r || r.ok !== true) { msg.textContent = words(r && r.error); return; }
+      if (r.state === 'pending') {
+        body.appendChild(el('div', 'text-align:center;font:600 13px system-ui;color:#9FB0C4;line-height:1.8',
+          'الإدارة بتراجع التحويل. الصفحة دي بتتحدث لوحدها، سيبها مفتوحة أو ارجع لها بعدين بنفس الموبايل.'));
+        return;
+      }
+      if (r.state === 'rejected') {
+        body.appendChild(el('div', 'text-align:center;font:800 14px system-ui;color:#FF8A80;line-height:1.8',
+          'الطلب مرفوض. كلّم الإدارة لو في حاجة مش مظبوطة.'));
+        return;
+      }
+      if (r.state === 'expired') {
+        body.appendChild(el('div', 'text-align:center;font:800 14px system-ui;color:#FF8A80;line-height:1.8',
+          'الكود انتهت مدته. كلّم الإدارة تجدد الطلب.'));
+        return;
+      }
+      if (r.state === 'done') {
+        body.appendChild(el('div', 'text-align:center;font:800 14px system-ui;color:#7FD1A6;line-height:1.8',
+          'الحساب اتفتح' + (r.user ? (' باسم ' + r.user) : '') + '. ادخل باليوزر والباسورد من الشاشة اللي ورا.'));
+        var back = el('button', BT, 'تمام');
+        back.type = 'button';
+        back.onclick = function () { close(); prefill(r.user); };
+        body.appendChild(el('div', 'height:10px'));
+        body.appendChild(back);
+        if (poll) { clearInterval(poll); poll = null; }
+        return;
+      }
+      if (r.state === 'confirmed') {
+        if (poll) { clearInterval(poll); poll = null; }
+        body.appendChild(el('div', 'text-align:center;font:700 12.5px system-ui;color:#9FB0C4;margin-bottom:5px', 'الكود بتاعك'));
+        body.appendChild(el('div', 'text-align:center;font:800 26px system-ui;color:#C9A227;letter-spacing:3px;direction:ltr;margin-bottom:10px', esc(r.code || '')));
+        body.appendChild(el('div', 'font:600 12.5px system-ui;color:#9FB0C4;line-height:1.7;margin-bottom:10px',
+          'اختار يوزر وباسورد، وهما اللي هتدخل بيهم في التطبيق بعد كده.'));
+        var u = el('input', IN); u.id = 'subUser'; u.type = 'text'; u.autocomplete = 'username';
+        var w = el('input', IN); w.id = 'subPass'; w.type = 'password'; w.autocomplete = 'new-password';
+        [[ 'اليوزر', u ], [ 'الباسورد', w ]].forEach(function (row) {
+          var l = el('label', LB);
+          l.appendChild(el('span', SP, row[0]));
+          l.appendChild(row[1]);
+          body.appendChild(l);
+        });
+        var mk = el('button', BT, 'افتح الحساب');
+        mk.type = 'button';
+        mk.onclick = function () {
+          var user = String(u.value || '').trim(), pass = String(w.value || '');
+          if (user.length < 3) { msg.textContent = 'اكتب اليوزر (٣ حروف على الأقل).'; return; }
+          if (pass.length < 4) { msg.textContent = 'الباسورد أقل من ٤ حروف.'; return; }
+          mk.disabled = true; mk.textContent = 'بيفتح...'; msg.textContent = '';
+          call({ action: 'chsubreg', id: cur.id, code: r.code, user: user, pass: pass }).then(function (x) {
+            mk.disabled = false; mk.textContent = 'افتح الحساب';
+            if (x && x.ok) {
+              cur.user = x.user;
+              try { localStorage.setItem(MINE, JSON.stringify(cur)); } catch (e) {}
+              stepWait();
+              return;
+            }
+            msg.textContent = words(x && x.error);
+          }).catch(function (e) {
+            mk.disabled = false; mk.textContent = 'افتح الحساب';
+            msg.textContent = words(String(e && e.message || e));
+          });
+        };
+        body.appendChild(mk);
+        return;
+      }
+      body.appendChild(el('div', 'text-align:center;font:600 13px system-ui;color:#9FB0C4', 'بنحدّث الحالة...'));
+    }
+
+    function tick() {
+      call({ action: 'chsubstat', id: cur.id }).then(paint).catch(function (e) {
+        msg.textContent = words(String(e && e.message || e));
+      });
+    }
+    tick();
+    poll = setInterval(tick, 9000);
+  }
+
+  function resume() {
+    var held = null;
+    try { held = JSON.parse(localStorage.getItem(MINE) || 'null'); } catch (e) { held = null; }
+    if (!held || !held.id) {
+      open();
+      var wrap = el('div', 'position:relative');
+      wrap.appendChild(closeX());
+      wrap.appendChild(head('مفيش طلب على الموبايل ده', ''));
+      wrap.appendChild(el('div', 'font:600 13px system-ui;color:#9FB0C4;text-align:center;line-height:1.8;margin-bottom:12px',
+        'لو بعت طلب من موبايل تاني، افتح الصفحة من نفس الموبايل. أو ابدأ طلب جديد.'));
+      var go = el('button', BT, 'طلب جديد');
+      go.type = 'button';
+      go.onclick = stepForm;
+      wrap.appendChild(go);
+      panel(wrap);
+      return;
+    }
+    cur = held;
+    open();
+    stepWait();
+  }
+
+  /* ---------- the contact chat ---------- */
+  function session() {
+    try { return JSON.parse(localStorage.getItem(SESS) || 'null'); } catch (e) { return null; }
+  }
+  function device() {
+    try {
+      if (window.CH_AUTH && typeof window.CH_AUTH.device === 'function') return window.CH_AUTH.device();
+    } catch (e) {}
+    try { return localStorage.getItem(DEV) || ''; } catch (e) { return ''; }
+  }
+
+  var chatBtn = null, chatBox = null;
+
+  function paintChatBtn() {
+    var s = session();
+    if (!s || !s.token) {
+      if (chatBtn) { chatBtn.style.display = 'none'; }
+      return;
+    }
+    if (!chatBtn) {
+      chatBtn = el('button', 'position:fixed;left:14px;bottom:14px;z-index:2147483000;width:52px;height:52px;border-radius:50%;border:1px solid #C9A227;background:#0E141C;color:#C9A227;font:800 20px system-ui;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45)', '✉');
+      chatBtn.type = 'button';
+      chatBtn.setAttribute('aria-label', 'رسايل');
+      chatBtn.onclick = openChat;
+      document.body.appendChild(chatBtn);
+    }
+    chatBtn.style.display = '';
+  }
+
+  function openChat() {
+    if (!chatBox) {
+      chatBox = el('div', CSS);
+      chatBox.id = 'chatSheet';
+      chatBox.addEventListener('click', function (e) { if (e.target === chatBox) closeChat(); });
+      document.body.appendChild(chatBox);
+    }
+    chatBox.style.display = 'flex';
+    paintChat();
+    if (chatPoll) clearInterval(chatPoll);
+    chatPoll = setInterval(paintChat, 12000);
+  }
+  function closeChat() {
+    if (chatBox) chatBox.style.display = 'none';
+    if (chatPoll) { clearInterval(chatPoll); chatPoll = null; }
+  }
+
+  function paintChat() {
+    var s = session();
+    if (!s || !s.token) { closeChat(); return; }
+    var wrap = el('div', 'position:relative');
+    var x = closeX();
+    x.onclick = closeChat;
+    wrap.appendChild(x);
+    wrap.appendChild(head('رسايل', 'كلامك مع الإدارة'));
+    var list = el('div', 'background:#111A24;border:1px solid #263340;border-radius:12px;padding:9px;min-height:120px;max-height:44vh;overflow:auto;margin-bottom:9px');
+    var msg = note('');
+    var row = el('div', 'display:flex;gap:6px');
+    var inp = el('input', IN); inp.type = 'text'; inp.placeholder = 'اكتب رسالتك'; inp.id = 'chatText';
+    inp.setAttribute('style', IN + 'flex:1');
+    var send = el('button', BT, 'إرسال');
+    send.type = 'button';
+    send.setAttribute('style', 'width:76px;height:44px;border-radius:11px');
+    send.onclick = function () {
+      var t = String(inp.value || '').trim();
+      if (!t) return;
+      send.disabled = true;
+      call({ action: 'chchatsend', token: s.token, dev: device(), text: t }).then(function (r) {
+        send.disabled = false;
+        if (r && r.ok) { inp.value = ''; paintChat(); return; }
+        msg.textContent = words(r && r.error);
+      }).catch(function (e) { send.disabled = false; msg.textContent = words(String(e && e.message || e)); });
+    };
+    row.appendChild(inp);
+    row.appendChild(send);
+    wrap.appendChild(list);
+    wrap.appendChild(row);
+    wrap.appendChild(msg);
+    panelOf(chatBox, wrap);
+
+    call({ action: 'chchatget', token: s.token, dev: device() }).then(function (r) {
+      if (!r || !r.ok) { msg.textContent = words(r && r.error); return; }
+      if (!r.msgs.length) {
+        list.appendChild(el('div', 'font:600 12.5px system-ui;color:#7F91A6;text-align:center;padding:14px 6px;line-height:1.8', 'مفيش رسايل لسه. اكتب اللي محتاجه والإدارة هترد هنا.'));
+        return;
+      }
+      r.msgs.forEach(function (m) {
+        var mine = m.from === 'u';
+        var b = el('div', 'max-width:82%;margin:5px 0;padding:8px 10px;border-radius:11px;font:600 13.5px system-ui;line-height:1.6;' +
+          (mine ? 'margin-left:auto;background:#1D2A38;color:#EEF2F6;' : 'background:#2B1B12;border:1px solid #4A3520;color:#F3E3C8;'));
+        b.appendChild(el('div', '', esc(m.text)));
+        b.appendChild(el('div', 'font:600 10.5px system-ui;color:#7F91A6;margin-top:3px;direction:ltr;text-align:' + (mine ? 'right' : 'left'), esc(m.at || '')));
+        list.appendChild(b);
+      });
+      list.scrollTop = list.scrollHeight;
+    }).catch(function (e) { msg.textContent = words(String(e && e.message || e)); });
+  }
+
+  function panelOf(host, inner) {
+    var box = el('div', BOX);
+    box.appendChild(inner);
+    host.innerHTML = '';
+    host.appendChild(box);
+  }
+
+  /* ---------- the gate's link ---------- */
+  function addGateLink() {
+    var gate = document.getElementById('chGate');
+    if (!gate || !cfg || !cfg.on) return;
+    if (document.getElementById('subGateBtn')) return;
+    var card = gate.firstElementChild;
+    if (!card) return;
+    var b = el('button', 'width:100%;height:42px;margin-top:9px;border-radius:12px;border:1px solid #3A2E14;background:#16202C;color:#C9A227;font:800 14px system-ui;cursor:pointer', 'اشترك في Challenge');
+    b.type = 'button';
+    b.id = 'subGateBtn';
+    b.onclick = function () { open(); stepOffer(); };
+    card.appendChild(b);
+    var hint = el('div', 'margin-top:7px;text-align:center;font:600 11.5px system-ui;color:#5C6B7C;direction:rtl',
+      cfg.m + ' جنيه للشهر · ' + cfg.y + ' جنيه للسنة');
+    card.appendChild(hint);
+  }
+
+  function prefill(name) {
+    try {
+      var n = document.getElementById('chName');
+      if (n && name) n.value = name;
+      var p = document.getElementById('chPass');
+      if (p) p.focus();
+    } catch (e) {}
+  }
+
+  /* ---------- start ---------- */
+  function boot() {
+    call({ action: 'chsubpub' }).then(function (r) {
+      if (!r || !r.ok || !r.on) { paintChatBtn(); return; }
+      cfg = r;
+      addGateLink();
+      paintChatBtn();
+    }).catch(function () {
+      /* no server answer: the gate stays exactly as it was */
+      paintChatBtn();
+    });
+    setInterval(function () {
+      paintChatBtn();
+      if (cfg && cfg.on) addGateLink();
+    }, 4000);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+
+</script>
 </body>
 </html>
