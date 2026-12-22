@@ -408,17 +408,8 @@
     call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(cfg || {}), n: 25 })
       .then(function (o) {
         TQ.busy[key] = false;
-        if (o && o.ok && o.qs && o.qs.length) { TQ.deck[key] = (TQ.deck[key] || []).concat(o.qs); TQ.tries[key] = 0; }
-        else tqAgain(drill, cfg);
-      }).catch(function () { TQ.busy[key] = false; tqAgain(drill, cfg); });
-  }
-  /* a deck that did not come back is asked for again, a few times, so one slow
-     answer on a phone never leaves a drill with nothing to show */
-  function tqAgain(drill, cfg) {
-    var key = tqKey(drill, cfg);
-    TQ.tries[key] = (TQ.tries[key] || 0) + 1;
-    if (TQ.tries[key] > 5) return;
-    setTimeout(function () { tqFetch(drill, cfg); }, 700 * TQ.tries[key]);
+        if (o && o.ok && o.qs && o.qs.length) TQ.deck[key] = (TQ.deck[key] || []).concat(o.qs);
+      }).catch(function () { TQ.busy[key] = false; });
   }
   /* any deck this drill already has, so a settings change (the sectors picked in
      Section bets, say) never leaves the drill with an empty question */
@@ -524,38 +515,6 @@
         tqFetch(d, (saved[d] && typeof saved[d] === "object") ? saved[d] : {});
       }
     }
-    /* the person always sees what is happening: a drill that is still fetching
-       its questions says so instead of doing nothing when it is pressed */
-    var waiting = false;
-    function note(txt) {
-      var el = document.getElementById("tqWait");
-      if (!el) {
-        if (!txt) return;
-        el = document.createElement("div");
-        el.id = "tqWait";
-        el.style.cssText = "position:fixed;left:0;right:0;bottom:16px;z-index:99999;text-align:center;font:700 14px system-ui;color:#F4E9C8;pointer-events:none";
-        document.body.appendChild(el);
-      }
-      el.textContent = txt || "";
-      el.style.display = txt ? "" : "none";
-    }
-    function hold(d, t) {
-      if (waiting) return;
-      waiting = true;
-      var k = 0;
-      refetch(d);
-      note("بيجهّز الأسئلة…");
-      var tm = setInterval(function () {
-        k++;
-        if (k % 10 === 0) refetch(d);
-        if (ready(d)) { clearInterval(tm); waiting = false; note(""); t.click(); return; }
-        if (k > 150) {
-          clearInterval(tm); waiting = false;
-          note("مش قادر أجيب الأسئلة، جرّب تاني");
-          setTimeout(function () { note(""); }, 2500);
-        }
-      }, 120);
-    }
     document.addEventListener("click", function (e) {
       var t = e.target && e.target.closest ? e.target.closest(".dcard, #startBtn, .seg button") : null;
       if (!t || !TQ.on) return;
@@ -563,11 +522,17 @@
         var dd = t.getAttribute("data-d") || "";
         if (!dd) return;
         window.__tqDrill = dd;
-        if (!ready(dd)) { e.preventDefault(); e.stopPropagation(); hold(dd, t); }
+        if (!ready(dd)) {
+          e.preventDefault(); e.stopPropagation();
+          var k = 0, tm = setInterval(function () { k++; if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
+        }
         return;
       }
       if (t.id === "startBtn") {
-        if (!ready(window.__tqDrill)) { e.preventDefault(); e.stopPropagation(); hold(window.__tqDrill, t); }
+        if (!ready(window.__tqDrill)) {
+          e.preventDefault(); e.stopPropagation();
+          var n = 0, tn = setInterval(function () { n++; if (n % 25 === 0) refetch(window.__tqDrill); if (ready(window.__tqDrill) || n > 100) { clearInterval(tn); t.click(); } }, 120);
+        }
         return;
       }
       setTimeout(function () { if (window.__tqDrill) refetch(window.__tqDrill); }, 0);
