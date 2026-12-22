@@ -47,9 +47,97 @@
   var goEl = document.getElementById("chGo"), msgEl = document.getElementById("chMsg");
   var busy = false;
 
+  /* ---- trial link: Challenge.html?trial=CODE ----------------------------
+     One link, one code. Whoever opens it gets a trial account of his own, and
+     the server closes every one of them on the trial's own last day. The page
+     decides nothing about dates: it only asks, and shows what the server says. */
+  var TRIAL = String(qs.get("trial") || "").trim();
+  var trialMode = false;
+
   function say(t) { if (!msgEl) return; msgEl.textContent = t || ""; msgEl.style.display = t ? "" : "none"; }
   function openGate(t) { gate.style.display = "flex"; say(t || ""); }
   function shutGate() { gate.style.display = "none"; say(""); }
+
+  /* what a trial user sees once the trial is over: the subscription, and how to pay.
+     The wallet line is a placeholder until Mina gives the wallet number. */
+  var WALLET = "";                 /* the Etisalat Cash wallet number, once Mina sends it */
+  var PRICE_M = "١٠٠ جنيه في الشهر";
+  var PRICE_Y = "١٠٠٠ جنيه في السنة";
+  function trialOffer() {
+    var card = gate && gate.firstElementChild;
+    if (!card) return;
+    trialMode = false;
+    card.innerHTML =
+      '<div style="text-align:center;font:800 19px system-ui;margin-bottom:4px">Roulette Training</div>'
+      + '<div dir="rtl" style="text-align:center;font:800 15px system-ui;color:#FF8A80;margin-bottom:14px">التجربة خلصت</div>'
+      + '<div dir="rtl" style="background:#111A24;border:1px solid #263340;border-radius:14px;padding:14px 12px;margin-bottom:10px">'
+      + '<div style="font:800 13.5px system-ui;color:#C9A227;margin-bottom:8px">اشترك عشان تكمّل التحدي</div>'
+      + '<div style="font:700 13px system-ui;color:#EEF2F6;line-height:1.9">' + PRICE_M + '<br>' + PRICE_Y + '</div>'
+      + '</div>'
+      + '<div dir="rtl" style="background:#111A24;border:1px solid #263340;border-radius:14px;padding:14px 12px">'
+      + '<div style="font:800 12.5px system-ui;color:#9FB0C4;margin-bottom:7px">الدفع على محفظة اتصالات كاش</div>'
+      + '<div style="font:800 15px system-ui;color:#EEF2F6">' + (WALLET ? WALLET : '<span style="color:#C9A227">رقم المحفظة هيتبعت قريب</span>') + '</div>'
+      + '<div style="font:700 12px system-ui;color:#7C8A99;margin-top:9px;line-height:1.7">بعد التحويل كلّم الإدارة وابعت اسمك ورقم العملية، وهنفعّل حسابك.</div>'
+      + '</div>';
+    gate.style.display = "flex";
+  }
+
+  /* the trial card: the code (from the link, or typed) and a name, and nothing else */
+  function trialUI(msg) {
+    if (!gate) return;
+    var card = gate.firstElementChild;
+    if (!card) return;
+    if (/خلصت/.test(String(msg || ""))) { trialOffer(); return; }
+    var ttl = card.children[1], sub = card.children[2];
+    if (ttl) ttl.textContent = "Roulette Training";
+    if (sub) sub.textContent = "تجربة ١٥ يوم";
+    var passLabel = (passEl && passEl.parentNode) ? passEl.parentNode.parentNode : null;
+    if (passLabel && passLabel.tagName === "LABEL") passLabel.style.display = "none";
+    var nameLabel = nameEl ? nameEl.parentNode : null;
+    if (nameLabel && !document.getElementById("chCodeRow")) {
+      var row = document.createElement("label");
+      row.id = "chCodeRow";
+      row.style.cssText = "display:block;margin-bottom:10px";
+      row.innerHTML = '<span dir="rtl" style="display:block;font:700 12.5px system-ui;color:#9FB0C4;margin-bottom:5px">كود التجربة</span>'
+        + '<input id="chCode" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" style="width:100%;height:46px;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:800 16px system-ui;padding:0 12px">';
+      card.insertBefore(row, nameLabel);
+      var codeEl = document.getElementById("chCode");
+      if (codeEl) {
+        if (TRIAL && TRIAL !== "1") codeEl.value = TRIAL.toUpperCase();
+        codeEl.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+      }
+    }
+    var note = document.getElementById("chTrialNote");
+    if (!note) {
+      note = document.createElement("div");
+      note.id = "chTrialNote";
+      note.setAttribute("dir", "rtl");
+      note.style.cssText = "text-align:center;font:700 12px system-ui;color:#7C8A99;margin:0 0 10px";
+      if (nameLabel) card.insertBefore(note, nameLabel);
+    }
+    note.textContent = /خلصت/.test(String(msg || "")) ? "" : "التجربة شغالة ١٥ يوم، وبعدها بتقفل لوحدها";
+    if (goEl) goEl.textContent = "ابدأ التجربة";
+    trialMode = true;
+    gate.style.display = "flex";
+    say(msg || "");
+  }
+
+  /* the trial door: the server makes the account, this side only keeps the key */
+  function trialGo(nm) {
+    var codeEl = document.getElementById("chCode");
+    var cd = String((codeEl ? codeEl.value : TRIAL) || "").replace(/\s+/g, "").trim();
+    if (!nm) { say("اكتب الاسم."); nameEl.focus(); return; }
+    if (!cd) { say("اكتب كود التجربة."); if (codeEl) codeEl.focus(); return; }
+    busy = true; goEl.disabled = true; goEl.textContent = "بيدخل..."; say("");
+    call({ action: "chtrial", code: cd, name: nm, dev: deviceId() }).then(function (o) {
+      busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
+      if (o && o.ok && o.token) { save(o); passEl.value = ""; shutGate(); return; }
+      say(arabic(o && o.error));
+    }).catch(function (e) {
+      busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
+      say(arabic(String(e && e.message || e)));
+    });
+  }
 
   /* the same call the roster app makes: the endpoint answers JSONP */
   function call(params) {
@@ -80,6 +168,11 @@
     if (/wrong venue code/i.test(t)) return "كود المكان غلط.";
     if (/venue code has expired/i.test(t)) return "كود المكان ده خلص.";
     if (/this venue is closed/i.test(t)) return "المكان ده مقفول.";
+    if (/trial ended/i.test(t)) return "التجربة خلصت. للاشتراك كلّم الإدارة.";
+    if (/wrong trial code/i.test(t)) return "كود التجربة غلط.";
+    if (/trial has not started/i.test(t)) return "التجربة لسه مبدأتش، جرّب بكرة.";
+    if (/trial is not set up/i.test(t)) return "التجربة مش متظبطة على السيرفر، كلّم الإدارة.";
+    if (/trial is full/i.test(t)) return "التجربة كملت العدد، كلّم الإدارة.";
     if (/account is stopped/i.test(t)) return "الحساب ده موقوف، كلّم المدير.";
     if (/type your name and password/i.test(t)) return "اكتب الاسم وكلمة المرور.";
     if (/^net$|^timeout$/i.test(t)) return "مش قادر أوصل للسيرفر، جرّب تاني.";
@@ -138,6 +231,7 @@
     if (busy) return;
     var nm = String(nameEl.value || "").replace(/\s+/g, " ").trim();
     var pw = String(passEl.value || "");
+    if (trialMode) { trialGo(nm); return; }
     if (!nm) { say("اكتب الاسم."); nameEl.focus(); return; }
     if (!pw) { say("اكتب كلمة المرور."); passEl.focus(); return; }
     if (pw.length < 4) { say("كلمة المرور قصيرة."); passEl.focus(); return; }
@@ -173,15 +267,17 @@
 
   /* a session that is still good opens the drill straight away; one that has ended asks again */
   var h = held();
+  if (TRIAL) trialUI("");
   if (h && h.token) {
     nameEl.value = h.name || "";
     call({ action: "chwhoami", token: h.token, dev: deviceId() }).then(function (o) {
       if (o && o.ok) { shutGate(); }
-      else if (o && /open on another device/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} openGate(arabic(o.error)); }
+      else if (o && /trial ended/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} trialUI(arabic(o.error)); }
+      else if (o && /open on another device/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} if (TRIAL) trialUI(arabic(o.error)); else openGate(arabic(o.error)); }
       else if (o && /account expired/i.test(String(o.error || ""))) { try { localStorage.removeItem(KEY); } catch (e) {} openGate(arabic(o.error)); }
-      else { try { localStorage.removeItem(KEY); } catch (e) {} openGate("الجلسة خلصت، ادخل تاني."); }
-    }).catch(function () { openGate("مش قادر أوصل للسيرفر، جرّب تاني."); });
-  } else {
+      else { try { localStorage.removeItem(KEY); } catch (e) {} if (TRIAL) trialUI("الجلسة خلصت، ادخل تاني."); else openGate("الجلسة خلصت، ادخل تاني."); }
+    }).catch(function () { if (TRIAL) trialUI("مش قادر أوصل للسيرفر، جرّب تاني."); else openGate("مش قادر أوصل للسيرفر، جرّب تاني."); });
+  } else if (!TRIAL) {
     openGate("");
   }
 })();
