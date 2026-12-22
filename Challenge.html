@@ -350,7 +350,7 @@
   function tqFill(drill) {
     if (!TQ.on || TQ.busy[drill] || !tqTok()) return;
     TQ.busy[drill] = true;
-    call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(TQ.set[drill] || {}), n: 15 })
+    call({ action: "chq", token: tqTok(), drill: drill, settings: JSON.stringify(TQ.set[drill] || {}), n: 25 })
       .then(function (o) {
         TQ.busy[drill] = false;
         if (o && o.ok && o.qs && o.qs.length) TQ.deck[drill] = (TQ.deck[drill] || []).concat(o.qs);
@@ -366,7 +366,7 @@
         if (!TQ.on) return orig.apply(window.B, arguments);
         TQ.set[drill] = settings || {};
         var d = TQ.deck[drill] || [];
-        if (d.length < 6) tqFill(drill);
+        if (d.length < 8) tqFill(drill);
         if (!d.length) throw new Error("trial: waiting for a question from the server");
         var one = d.shift();
         TQ.deck[drill] = d;
