@@ -77,9 +77,71 @@
       + '<div dir="rtl" style="background:#111A24;border:1px solid #263340;border-radius:14px;padding:14px 12px">'
       + '<div style="font:800 12.5px system-ui;color:#9FB0C4;margin-bottom:7px">الدفع على محفظة اتصالات كاش</div>'
       + '<div style="font:800 15px system-ui;color:#EEF2F6">' + (WALLET ? WALLET : '<span style="color:#C9A227">رقم المحفظة هيتبعت قريب</span>') + '</div>'
-      + '<div style="font:700 12px system-ui;color:#7C8A99;margin-top:9px;line-height:1.7">بعد التحويل كلّم الإدارة وابعت اسمك ورقم العملية، وهنفعّل حسابك.</div>'
-      + '</div>';
+      + '<div style="font:700 12px system-ui;color:#7C8A99;margin-top:9px;line-height:1.7">بعد التحويل ابعت اسمك ورقم العملية في الشات، وهنفعّل حسابك.</div>'
+      + '</div>'
+      + '<button id="chChatOpen" type="button" dir="rtl" style="width:100%;height:46px;margin-top:10px;border-radius:12px;border:1px solid #C9A227;background:transparent;color:#C9A227;font:800 15px system-ui">تواصل مع الإدارة</button>';
     gate.style.display = "flex";
+    var open = document.getElementById("chChatOpen");
+    if (open) open.addEventListener("click", function () { chatUI(); });
+  }
+
+  /* the chat behind that button: one thread per person, kept by the server.
+     It keeps working when the drills are locked, which is the whole point. */
+  var chatTimer = null;
+  function chatName() { try { return localStorage.getItem("ct.name") || ""; } catch (e) { return ""; } }
+  function chatPhone() { try { return localStorage.getItem("ct.phone") || ""; } catch (e) { return ""; } }
+  function chatPaint(list) {
+    var box = document.getElementById("chChatList");
+    if (!box) return;
+    var rows = (list || []).map(function (m) {
+      var mine = m.from === "u";
+      return '<div style="margin:6px 0;text-align:left"><span dir="rtl" style="display:inline-block;max-width:86%;padding:8px 10px;border-radius:12px;'
+        + (mine ? 'background:#1E2A36;color:#EEF2F6' : 'background:#C9A227;color:#1a1208')
+        + ';font:700 12.5px system-ui;line-height:1.6;text-align:right">' + String(m.text || "").replace(/[<>&]/g, function (c) { return ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]; })
+        + '<div style="font:700 10px system-ui;opacity:.65;margin-top:4px">' + String(m.at || "").slice(11) + '</div></span></div>';
+    }).join("");
+    box.innerHTML = rows || '<div dir="rtl" style="text-align:center;font:700 12.5px system-ui;color:#7C8A99;padding:14px 0">اكتب رسالتك وهنرد عليك هنا.</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function chatLoad() {
+    call({ action: "chmsgs", dev: deviceId() }).then(function (o) { if (o && o.ok) chatPaint(o.msgs); }).catch(function () {});
+  }
+  function chatUI() {
+    var card = gate && gate.firstElementChild;
+    if (!card) return;
+    trialMode = false;
+    card.innerHTML =
+      '<div style="text-align:center;font:800 17px system-ui;margin-bottom:10px">الإدارة</div>'
+      + '<div id="chChatList" dir="rtl" style="height:250px;overflow-y:auto;background:#0B1219;border:1px solid #223041;border-radius:12px;padding:8px;margin-bottom:8px"></div>'
+      + '<textarea id="chChatTxt" dir="rtl" rows="3" placeholder="اكتب رسالتك..." style="width:100%;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:700 13px system-ui;padding:10px;resize:none"></textarea>'
+      + '<button id="chChatGo" type="button" dir="rtl" style="width:100%;height:44px;margin-top:8px;border-radius:12px;border:0;background:#C9A227;color:#1a1208;font:800 15px system-ui">ابعت</button>'
+      + '<button id="chChatBack" type="button" dir="rtl" style="width:100%;height:36px;margin-top:6px;border-radius:10px;border:0;background:transparent;color:#7C8A99;font:800 12.5px system-ui">رجوع</button>'
+      + '<div id="chChatMsg" dir="rtl" style="text-align:center;font:700 12px system-ui;color:#FF8A80;margin-top:6px"></div>';
+    gate.style.display = "flex";
+    var go = document.getElementById("chChatGo"), back = document.getElementById("chChatBack"), txt = document.getElementById("chChatTxt");
+    var say2 = function (t) { var m = document.getElementById("chChatMsg"); if (m) m.textContent = t || ""; };
+    var send = function () {
+      var text = String((txt && txt.value) || "").trim();
+      if (!text) { say2("اكتب رسالتك الأول."); return; }
+      if (go) { go.disabled = true; go.textContent = "بيبعت..."; }
+      say2("");
+      call({ action: "chmsg", dev: deviceId(), name: chatName(), phone: chatPhone(), text: text }).then(function (o) {
+        if (go) { go.disabled = false; go.textContent = "ابعت"; }
+        if (o && o.ok) { if (txt) txt.value = ""; chatPaint(o.msgs); say2(""); return; }
+        say2(arabic(o && o.error));
+      }).catch(function (e) {
+        if (go) { go.disabled = false; go.textContent = "ابعت"; }
+        say2(arabic(String(e && e.message || e)));
+      });
+    };
+    if (go) go.addEventListener("click", send);
+    if (back) back.addEventListener("click", function () { if (chatTimer) { clearInterval(chatTimer); chatTimer = null; } trialOffer(); });
+    chatLoad();
+    if (chatTimer) clearInterval(chatTimer);
+    chatTimer = setInterval(function () {
+      if (!document.getElementById("chChatList")) { clearInterval(chatTimer); chatTimer = null; return; }
+      chatLoad();
+    }, 8000);
   }
 
   /* the trial card: the code (from the link, or typed) and a name, and nothing else */
@@ -107,6 +169,18 @@
         codeEl.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
       }
     }
+    var phoneRow = document.getElementById("chPhoneRow");
+    if (nameLabel && !phoneRow) {
+      phoneRow = document.createElement("label");
+      phoneRow.id = "chPhoneRow";
+      phoneRow.style.cssText = "display:block;margin-bottom:10px";
+      phoneRow.innerHTML = '<span dir="rtl" style="display:block;font:700 12.5px system-ui;color:#9FB0C4;margin-bottom:5px">رقم التليفون</span>'
+        + '<input id="chPhone" type="tel" inputmode="tel" autocomplete="tel" style="width:100%;height:46px;border-radius:12px;border:1px solid #263340;background:#111A24;color:#EEF2F6;font:800 16px system-ui;padding:0 12px">'
+        + '<div dir="rtl" style="font:700 11.5px system-ui;color:#7C8A99;margin-top:5px">عشان نتواصل معاك بخصوص الاشتراك</div>';
+      if (nameLabel.parentNode) nameLabel.parentNode.insertBefore(phoneRow, nameLabel.nextSibling);
+      var phoneEl = document.getElementById("chPhone");
+      if (phoneEl) phoneEl.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    }
     var note = document.getElementById("chTrialNote");
     if (!note) {
       note = document.createElement("div");
@@ -129,7 +203,10 @@
     if (!nm) { say("اكتب الاسم."); nameEl.focus(); return; }
     if (!cd) { say("اكتب كود التجربة."); if (codeEl) codeEl.focus(); return; }
     busy = true; goEl.disabled = true; goEl.textContent = "بيدخل..."; say("");
-    call({ action: "chtrial", code: cd, name: nm, dev: deviceId() }).then(function (o) {
+    var phoneEl = document.getElementById("chPhone");
+    var ph = String((phoneEl ? phoneEl.value : "") || "").replace(/[^0-9+]/g, "");
+    if (ph.replace(/[^0-9]/g, "").length < 8) { say("اكتب رقم تليفونك."); if (phoneEl) phoneEl.focus(); return; }
+    call({ action: "chtrial", code: cd, name: nm, phone: ph, dev: deviceId() }).then(function (o) {
       busy = false; goEl.disabled = false; goEl.textContent = "ابدأ التجربة";
       if (o && o.ok && o.token) { save(o); passEl.value = ""; shutGate(); return; }
       say(arabic(o && o.error));
@@ -173,6 +250,9 @@
     if (/trial has not started/i.test(t)) return "التجربة لسه مبدأتش، جرّب بكرة.";
     if (/trial is not set up/i.test(t)) return "التجربة مش متظبطة على السيرفر، كلّم الإدارة.";
     if (/trial is full/i.test(t)) return "التجربة كملت العدد، كلّم الإدارة.";
+    if (/type your phone/i.test(t)) return "اكتب رقم تليفونك.";
+    if (/type a message/i.test(t)) return "اكتب رسالتك الأول.";
+    if (/too many messages/i.test(t)) return "بعّتت رسايل كتير النهاردة، جرّب بكرة.";
     if (/account is stopped/i.test(t)) return "الحساب ده موقوف، كلّم المدير.";
     if (/type your name and password/i.test(t)) return "اكتب الاسم وكلمة المرور.";
     if (/^net$|^timeout$/i.test(t)) return "مش قادر أوصل للسيرفر، جرّب تاني.";
@@ -185,6 +265,7 @@
       localStorage.setItem(KEY, JSON.stringify({ token: o.token, name: o.name || "", venue: o.venue || "", at: Date.now() }));
       if (o.name) localStorage.setItem("ct.name", o.name);
       if (o.venue) localStorage.setItem("ct.venue", o.venue);
+      if (o.phone) localStorage.setItem("ct.phone", o.phone);
     } catch (e) {}
   }
   function held() {
