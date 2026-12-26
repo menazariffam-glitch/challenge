@@ -407,5 +407,78 @@
   if (held) enter(held); else { $("panel").style.display = "none"; }
 })();
 </script>
+
+<script>
+/* trial numbers card: reads the counters the server keeps */
+(function () {
+  var EP = "https://script.google.com/macros/s/AKfycbxIjLZIsE7JO_0zTk_rVpqcwrRvdbFhOKT-9px5g8P8HsplqjODYcgpQk_L4-lp2k2N/exec";
+  var KEY = "chadmin.key.v1";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function kpi(label, v) {
+    return '<div style="flex:1;min-width:78px;background:#0B1219;border:1px solid #223041;border-radius:12px;padding:8px">' +
+      '<span style="color:#9FB0C4;font-size:11px">' + label + '</span><b style="display:block;font-size:20px">' + v + '</b></div>';
+  }
+  var card = document.createElement("div");
+  card.className = "card";
+  card.style.display = "none";
+  card.innerHTML = '<div style="font:800 14px system-ui;margin-bottom:8px">أرقام التجربة <span class="hint" style="display:inline">· من ٢٦ ديسمبر</span></div><div id="ctBody" class="hint">بيحمّل…</div>';
+
+  function render(ct) {
+    var b = $("ctBody");
+    if (!b) return;
+    var t = ct.today || {}, tot = ct.totals || {};
+    var h = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+      kpi("فتحوا اللينك النهاردة", t.o || 0) + kpi("فعّالين النهاردة", ct.active || 0) +
+      kpi("أسماء النهاردة", t.e || 0) + kpi("تدريبات النهاردة", t.d || 0) + '</div>' +
+      '<div class="hint" style="margin-bottom:8px">الإجمالي: فتح ' + (tot.o || 0) + ' · أسماء ' + (tot.e || 0) + ' · تدريبات ' + (tot.d || 0) + ' · ناس ' + (tot.people || 0) + '</div>';
+    var days = ct.days || [];
+    if (days.length) {
+      h += '<table style="width:100%;border-collapse:collapse;font:600 12px system-ui;margin-bottom:8px">' +
+        '<tr style="color:#9FB0C4"><td>اليوم</td><td>فتح</td><td>أسماء</td><td>تدريبات</td></tr>';
+      for (var i = 0; i < days.length; i++) h += '<tr><td>' + esc(days[i].day) + '</td><td>' + days[i].o + '</td><td>' + days[i].e + '</td><td>' + days[i].d + '</td></tr>';
+      h += '</table>';
+    }
+    var src = ct.src || {}, sk = Object.keys(src).sort(function (a, b) { return src[b] - src[a]; });
+    if (sk.length) {
+      h += '<div class="hint" style="margin-bottom:4px">المصادر</div><table style="width:100%;border-collapse:collapse;font:600 12px system-ui">';
+      for (var j = 0; j < sk.length; j++) h += '<tr><td>' + esc(sk[j]) + '</td><td>' + src[sk[j]] + '</td></tr>';
+      h += '</table>';
+    }
+    var ppl = (ct.people || []).slice(0, 12);
+    if (ppl.length) {
+      h += '<div class="hint" style="margin:10px 0 4px">آخر الناس</div><table style="width:100%;border-collapse:collapse;font:600 12px system-ui">' +
+        '<tr style="color:#9FB0C4"><td>الاسم</td><td>المصدر</td><td>آخر مرة</td><td>تدريبات</td></tr>';
+      for (var k = 0; k < ppl.length; k++) {
+        var p = ppl[k];
+        h += '<tr><td>' + esc(p.n || "-") + '</td><td>' + esc(p.s || "-") + '</td><td>' + esc(String(p.l || "").slice(5, 16)) + '</td><td>' + (p.d || 0) + '</td></tr>';
+      }
+      h += '</table>';
+    }
+    b.className = "";
+    b.innerHTML = h;
+  }
+
+  var asked = "";
+  function pull() {
+    var k = "";
+    try { k = sessionStorage.getItem(KEY) || ""; } catch (e) {}
+    var panel = $("panel");
+    if (!k || !panel || panel.style.display === "none") { card.style.display = "none"; asked = ""; return; }
+    if (!card.parentNode && panel.parentNode) panel.parentNode.insertBefore(card, panel.nextSibling);
+    card.style.display = "";
+    if (asked === k) return;
+    asked = k;
+    var cb = "cta" + Math.random().toString(36).slice(2);
+    window[cb] = function (o) { try { delete window[cb]; } catch (e) {} try { if (o && o.ok && o.ct) render(o.ct); } catch (e2) {} };
+    var el = document.createElement("script");
+    el.src = EP + "?action=ctstats&key=" + encodeURIComponent(k) + "&callback=" + cb;
+    el.onerror = function () { asked = ""; };
+    document.body.appendChild(el);
+  }
+  setInterval(pull, 2500);
+  pull();
+})();
+</script>
 </body>
 </html>
