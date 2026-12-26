@@ -1737,5 +1737,31 @@ html.rot #scrDrill[data-drill="winning"] #betPanel{max-height:36%}
 })();
 </script>
 
+
+<script>
+/* trial usage counter: one call on load, nothing else changes */
+(function () {
+  try {
+    var isTrial = /\/t\d*\/?$/.test(location.pathname) || new URLSearchParams(location.search).has("trial");
+    if (!isTrial) return;
+    var qs = new URLSearchParams(location.search);
+    var src = String(qs.get("src") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 20);
+    var DK = "challenge.device.v1", dev = "";
+    try { dev = localStorage.getItem(DK) || ""; } catch (e) {}
+    if (!dev) {
+      dev = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      try { localStorage.setItem(DK, dev); } catch (e2) {}
+    }
+    var EP = "https://script.google.com/macros/s/AKfycbxIjLZIsE7JO_0zTk_rVpqcwrRvdbFhOKT-9px5g8P8HsplqjODYcgpQk_L4-lp2k2N/exec";
+    var cb = "ctk" + Math.random().toString(36).slice(2);
+    window[cb] = function () { try { delete window[cb]; } catch (e) {} };
+    var el = document.createElement("script");
+    el.src = EP + "?action=chtrack&k=cts7Qv2Lm9Xa4Kd8&dev=" + encodeURIComponent(dev) + (src ? "&src=" + encodeURIComponent(src) : "") + "&callback=" + cb;
+    el.onerror = function () {};
+    (document.head || document.documentElement).appendChild(el);
+    setTimeout(function () { try { if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} }, 10000);
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
