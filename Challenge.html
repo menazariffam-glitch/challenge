@@ -450,7 +450,7 @@
       window.B.makeQuestion = function (drill, settings) {
         if (!TQ.on) return orig.apply(window.B, arguments);
         var one = tqTake(drill, settings || {});
-        if (!one) throw new Error("trial: waiting for a question from the server");
+        if (!one) return orig.apply(window.B, arguments);
         return one;
       };
       window.B.__tq = true;
@@ -466,13 +466,13 @@
     if (!TQ.on) return local;
     var use = cfg || (want && want.length ? { sectors: want } : {});
     var one = tqTake(drill, use);
-    if (!one) throw new Error("trial: waiting for a question from the server");
+    if (!one) return local;
     return one;
   };
   window.TQPICK = function (local) {
     if (!TQ.on) return local;
     var one = tqTake("sectors", {});
-    if (!one) throw new Error("trial: waiting for a question from the server");
+    if (!one) return local;
     return Number(one.i || 0);
   };
 
@@ -501,31 +501,21 @@
         tqFetch(d, (saved[d] && typeof saved[d] === "object") ? saved[d] : {});
       }
     }
-    document.addEventListener("click", function (e) {
-      var t = e.target && e.target.closest ? e.target.closest(".dcard, #startBtn, .seg button") : null;
-      if (!t || !TQ.on) return;
-      if (t.classList && t.classList.contains("dcard")) {
-        var dd = t.getAttribute("data-d") || "";
-        if (!dd) return;
-        window.__tqDrill = dd;
-        /* these three ask for their question only when Start is pressed, so the
-           setup screen opens straight away and the deck is fetched behind it */
-        if (dd === "picture" || dd === "call" || dd === "neighbour") { refetch(dd); return; }
-        if (!ready(dd)) {
-          e.preventDefault(); e.stopPropagation();
-          var k = 0, tm = setInterval(function () { k++; if (!t.isConnected || !t.offsetParent) { clearInterval(tm); return; } if (k % 25 === 0) refetch(dd); if (ready(dd) || k > 100) { clearInterval(tm); t.click(); } }, 120);
-        }
-        return;
-      }
-      if (t.id === "startBtn") {
-        if (!ready(window.__tqDrill)) {
-          e.preventDefault(); e.stopPropagation();
-          var n = 0, tn = setInterval(function () { n++; if (!t.isConnected || !t.offsetParent) { clearInterval(tn); return; } if (n % 25 === 0) refetch(window.__tqDrill); if (ready(window.__tqDrill) || n > 100) { clearInterval(tn); t.click(); } }, 120);
-        }
-        return;
-      }
-      setTimeout(function () { if (window.__tqDrill) refetch(window.__tqDrill); }, 0);
-    }, true);
+    /* the drill screen itself says which drill is open, so its deck is asked
+       for the moment that screen opens, and Start is never held back: if the
+       deck is not in yet the question is built in the page and the next one
+       comes from the deck. */
+    var __lastDrill = "";
+    setInterval(function () {
+      if (!TQ.on) return;
+      var el = document.querySelector('#scrDrill[data-drill]');
+      var d = el && el.getAttribute("data-drill") ? el.getAttribute("data-drill") : "";
+      if (!d) { __lastDrill = ""; return; }
+      window.__tqDrill = d;
+      if (d === __lastDrill) return;
+      __lastDrill = d;
+      try { refetch(d); } catch (e0) {}
+    }, 400);
   })();
 
   var __shut = shutGate;
